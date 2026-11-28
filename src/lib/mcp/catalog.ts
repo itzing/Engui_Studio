@@ -1,4 +1,5 @@
 import { galleryState } from "./gallery";
+import { upscaleControlCapabilities } from "./upscale-controls";
 import { readOperatorPolicy, modelAvailability, preferredVibeId, preferredVibeMarker } from "./operator-policy";
 import { prisma } from "@/lib/prisma";
 import { readVersionIdentity } from "@/lib/characters/versionIdentity";
@@ -31,7 +32,7 @@ export const supportedModels = [
 ] as const;
 export function modes(model: string) {
   if (model === "upscale") return ["image_upscale"];
-  if (model === "video-upscale") return ["video_upscale", "video_upscale_and_interpolation"];
+  if (model === "video-upscale") return ["video_upscale", "video_upscale_and_interpolation", "video_interpolation"];
   if (model === "qwen-image-edit-maskflow") return ["masked_image_edit"];
   return ["krea2-turbo", "z-image"].includes(model)
     ? ["text_to_image", "image_to_image"]
@@ -84,7 +85,8 @@ export async function listModels() {
         ...modelAvailability(modelId, config.configured, policy), health: null,
         parameters: [], maxReferences: 1, maxLoras: 0,
         upscale: { prepareTool: "engui_prepare_upscale", mediaType: modelId === "upscale" ? "image" : "video",
-          frameInterpolation: modelId === "video-upscale", scale: "endpoint_default", variants: 1,
+          frameInterpolation: modelId === "video-upscale", scale: "endpoint_default_unless_options", variants: 1,
+          controls: upscaleControlCapabilities,
           maxSourceBytes: modelId === "upscale" ? 25 * 1024 * 1024 : 256 * 1024 * 1024 },
       };
       return {

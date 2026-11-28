@@ -271,7 +271,7 @@ async function dispatch(v: any) {
     await withWorkspaceActivity(workspaceId, "mcp-dispatch", async () => {
       const response = await providerAdapter.submit(form, {
         prompt: p.prompt,
-        ...(plan.snapshot.operation === "upscale" ? { upscale: true } : {}),
+        ...(plan.snapshot.operation === "upscale" ? { upscale: true, ...(plan.snapshot.controls ? { upscaleControls: plan.snapshot.controls } : {}) } : {}),
         ...(identity ? { identityEdit: identity.controls } : {}),
         ...(regional ? { regional } : {}),
         metadata: {

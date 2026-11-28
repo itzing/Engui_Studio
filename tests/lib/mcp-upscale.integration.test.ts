@@ -30,7 +30,7 @@ import { provisionCredential } from "@/lib/mcp/auth";
 import { handleMcpRequest } from "@/lib/mcp/server";
 import { handleArtifactRequest } from "@/lib/mcp/artifacts";
 import { processMcpWorkspace, providerAdapter } from "@/lib/mcp/worker";
-import { decryptMediaCiphertext } from "@/lib/secureTransport";
+import { decryptMediaCiphertext, decryptStructuredEnvelope } from "@/lib/secureTransport";
 import { maybeAutoSaveUpscaleResult } from "@/lib/upscaleAutoSave";
 const scope = <T>(id: string, work: () => T) => workspaceContext.run({ kind: "workspace", workspaceId: id }, work);
 const hash = (b: Buffer) => createHash("sha256").update(b).digest("hex");
@@ -107,6 +107,34 @@ it.each([{}, { frameInterpolation: true }, { video: true }, { video: true, frame
  expect((await f.start(p, key)).batchId).toBe(b.batchId); expect((await f.start(p)).batchId).toBe(b.batchId);
  await processMcpWorkspace(f.ws.id); expect(remote.submit).toHaveBeenCalledOnce();
  expect((await f.call("engui_get_batch", { batchId: b.batchId }))).toMatchObject({ state: "provider_queued", variants: [{ seed: null }] });
+});
+it("freezes advanced image controls and sends authenticated options to the actual formatter", async () => {
+ const f=await fixture(), a=await f.asset();
+ const options={resize:{shortSide:256},seedVR:{seed:123,colorCorrection:"wavelet",inputNoise:0.01},output:{imageFormat:"webp",imageQuality:90}};
+ const p=await f.plan(a.ref,{options}), key=randomUUID();
+ expect(p.snapshot.controls.effective.seedVR).toMatchObject({seed:123,colorCorrection:"wavelet",inputNoise:0.01});
+ expect(p.snapshot.controls.output).toMatchObject({width:340,height:256,format:"webp"});
+ const b=await f.start(p,key);await processMcpWorkspace(f.ws.id);
+ expect(remote.submit).toHaveBeenCalledOnce();
+ const [input,modelId]=remote.submit.mock.calls[0];
+ const actual=await vi.importActual<typeof import("@/lib/runpodService")>("@/lib/runpodService");
+ const payload=(new actual.default("fixture","fixture",60,Buffer.alloc(32).toString("base64")) as any).createPayload(modelId,input);
+ expect(payload.input.upscale_options).toBeUndefined();
+ const decrypted=decryptStructuredEnvelope<any>(Buffer.alloc(32),payload.input._secure,payload.input._secure.binding);
+ expect(decrypted.upscale_options).toEqual({version:1,mode:"upscale",...options});
+ expect((await f.start(p,key)).batchId).toBe(b.batchId);
+ await processMcpWorkspace(f.ws.id);expect(remote.submit).toHaveBeenCalledOnce();
+ const result=await sharp(imageBytes).resize(340,256).webp({quality:90}).toBuffer();
+ const output=await f.asset("image",result);
+ const job=await scope(f.ws.id,()=>prisma.job.update({where:{id:b.variants[0].jobId},data:{status:"completed",resultUrl:output.row.originalUrl}}));
+ await scope(f.ws.id,()=>maybeAutoSaveUpscaleResult(job));await processMcpWorkspace(f.ws.id);
+ expect((await f.call("engui_get_batch",{batchId:b.batchId})).variants[0].state).toBe("succeeded");
+});
+it("rejects invalid advanced controls without creating a paid job",async()=>{
+ const f=await fixture(),a=await f.asset();
+ for(const options of [{resize:{scale:2,shortSide:256}},{seedVR:{batchSize:5}},{mode:"interpolate"},{output:{imageQuality:90}}])
+  await expect(f.plan(a.ref,{options})).rejects.toMatchObject({code:"INVALID_ARGUMENT"});
+ expect(remote.submit).not.toHaveBeenCalled();
 });
 it.each(["image", "video"])("preserves %s in Upscale once, downloads original and respects Trash", async type => {
  const f = await fixture(), a = await f.asset(type), p = await f.plan(a.ref), b = await f.start(p);

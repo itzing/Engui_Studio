@@ -124,6 +124,8 @@ class RunPodService {
       }
     }
 
+    if (input.upscale_options !== undefined) sensitivePayload.upscale_options = input.upscale_options;
+
     if (Object.keys(sensitivePayload).length === 0) {
       return null;
     }
@@ -333,6 +335,7 @@ class RunPodService {
 
       case 'video-upscale': {
         const videoUpscaleInput: Record<string, any> = {
+          ...(input.upscale_options !== undefined && !input._secure ? { upscale_options: input.upscale_options } : {}),
           ...(!input.media_inputs && input.video_path ? { video_path: input.video_path } : {}),
           ...(input.video_url && { video_url: input.video_url }),
           ...(input.video_base64 && { video_base64: input.video_base64 }),
@@ -350,6 +353,7 @@ class RunPodService {
             videoUpscaleInput._secure = secureBlock;
             delete videoUpscaleInput.video_url;
             delete videoUpscaleInput.video_base64;
+            delete videoUpscaleInput.upscale_options;
           }
         }
 
@@ -358,6 +362,7 @@ class RunPodService {
 
       case 'upscale': {
         const upscaleInput: Record<string, any> = {
+          ...(input.upscale_options !== undefined && !input._secure ? { upscale_options: input.upscale_options } : {}),
           ...(!input.media_inputs && input.image_path ? { image_path: input.image_path } : {}),
           ...(input.image_url && { image_url: input.image_url }),
           ...(input.image_base64 && { image_base64: input.image_base64 }),
@@ -380,6 +385,7 @@ class RunPodService {
             delete upscaleInput.image_base64;
             delete upscaleInput.video_url;
             delete upscaleInput.video_base64;
+            delete upscaleInput.upscale_options;
           }
         }
 

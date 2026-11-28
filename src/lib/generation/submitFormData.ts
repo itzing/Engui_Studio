@@ -110,6 +110,7 @@ function createUploadToS3(userId: string, language: 'ko' | 'en' = 'ko') {
 // Internal-only hooks: never populated from public form fields.
 export type PreparedSubmission = {
   upscale?: boolean;
+  upscaleControls?: { wire: Record<string, unknown>; taskType: string };
   identityEdit?: IdentityControls;
   regional?: {
     globalLoraCount:number;
@@ -429,7 +430,8 @@ async function submitOwnedGenerationFormData(formData: FormData, prepared?: Prep
 
         // MCP upscale plans share this durable submission path, not the legacy route.
         if (prepared?.upscale && ['upscale', 'video-upscale'].includes(modelId)) {
-            parameters.task_type = parameters.frame_interpolation ? 'upscale_and_interpolation' : 'upscale';
+            parameters.task_type = prepared.upscaleControls?.taskType ?? (parameters.frame_interpolation ? 'upscale_and_interpolation' : 'upscale');
+            if (prepared.upscaleControls) parameters.upscale_options = prepared.upscaleControls.wire;
         }
 
         // Batch seeds are already unique; preserve them independently of the saved UI preference.
@@ -814,6 +816,7 @@ async function submitOwnedGenerationFormData(formData: FormData, prepared?: Prep
                 const securePayload: Record<string, any> = {};
                 if (regionalPayload) securePayload.regional=regionalPayload;
                 if (prepared?.identityEdit) securePayload.identity_edit = prepared.identityEdit;
+                if (prepared?.upscaleControls) securePayload.upscale_options = prepared.upscaleControls.wire;
                 if (modelId === 'qwen-image-edit-maskflow') {
                     securePayload.generation = Object.fromEntries(['width', 'height', 'seed', 'steps', 'guidance'].map(key => [key, Number(runpodInput[key])]));
                 }

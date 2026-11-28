@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { resolveUpscaleControls } from "./upscale-controls";
 import { execFile } from "node:child_process";
 import { requireWorkspaceId } from "@/lib/workspaces/context";
 import { assertCredential } from "./auth";
@@ -9,11 +10,11 @@ import { readMedia, resolveMedia } from "./media";
 import { assertModelAllowed } from "./operator-policy";
 
 const maxVideoBytes = 256 * 1024 * 1024;
-async function videoDimensions(bytes: Buffer): Promise<{ width: number; height: number }> {
+async function videoDimensions(bytes: Buffer): Promise<{ width: number; height: number; fps: number | null }> {
   // No caller paths/URLs or shell. Probe only the owned bytes with network protocols disabled.
   const stdout = await new Promise<string>((resolve, reject) => {
     const child = execFile("ffprobe", ["-v", "error", "-protocol_whitelist", "pipe", "-select_streams", "v:0",
-      "-show_entries", "stream=codec_type,width,height", "-of", "json", "-i", "pipe:0"],
+      "-show_entries", "stream=codec_type,width,height,avg_frame_rate", "-of", "json", "-i", "pipe:0"],
     { timeout: 10000, maxBuffer: 65536, encoding: "utf8" }, (error, output) => error ? reject(error) : resolve(output));
     child.stdin?.on("error", () => { /* ffprobe may finish before consuming the entire file. */ });
     child.stdin?.end(bytes);
@@ -23,7 +24,9 @@ async function videoDimensions(bytes: Buffer): Promise<{ width: number; height: 
   if (stream?.codec_type !== "video" || !Number.isSafeInteger(stream.width) || !Number.isSafeInteger(stream.height)
       || stream.width < 1 || stream.height < 1 || stream.width * stream.height > 40000000)
     fail("MEDIA_UNAVAILABLE", "Video dimensions are unavailable or exceed 40 megapixels.");
-  return { width: stream.width, height: stream.height };
+  const [n, d] = String(stream.avg_frame_rate || "0/0").split("/").map(Number);
+  const fps = d > 0 && n > 0 && Number.isFinite(n/d) ? n/d : null;
+  return { width: stream.width, height: stream.height, fps };
 }
 export async function readUpscaleSource(source: MediaRef) {
   const resolved = await resolveMedia(source, true);
@@ -74,15 +77,21 @@ export async function prepareUpscale(auth: Authority, input: UpscaleInput) {
   const prior = await findReceipt("prepare_upscale", input.requestKey, input);
   if (prior) { await assertModelAllowed(prior.snapshot.draft.modelId); return prior; }
   const dep = await dependencies(input);
+  let controls: ReturnType<typeof resolveUpscaleControls> | undefined;
+  if (input.options !== undefined) {
+    try { controls = resolveUpscaleControls(input.options, dep.source, input.frameInterpolation); }
+    catch (error) { fail("INVALID_ARGUMENT", error instanceof Error ? error.message : "Invalid upscale options."); }
+  }
   const snapshot = {
     schemaVersion: 2, operation: "upscale", ...dep,
+    ...(controls ? { controls } : {}),
     draft: { ...input, modelId: dep.modelId, references: [], loras: [] },
     characterReferences: [],
     variants: [{ index: 0, label: "A", seed: null, prompt: "", negativePrompt: "", settings: {
       media_type: dep.source.mediaType, frame_interpolation: input.frameInterpolation,
-      task_type: input.frameInterpolation ? "upscale_and_interpolation" : "upscale",
+      task_type: controls?.taskType ?? (input.frameInterpolation ? "upscale_and_interpolation" : "upscale"),
     } }],
-    warnings: ["Scale and upscale model use endpoint defaults; no generative prompt or LoRA controls."],
+    warnings: controls ? ["SeedVR may change fine details; dimensions are estimates. Inspect controls.effective and controls.output. Advanced video modes have not been GPU-tested in this release."] : ["Scale and upscale model use endpoint defaults; no generative prompt or LoRA controls."],
     estimatedCost: null, costStatus: "unknown",
   };
   const planDigest = digest(snapshot);
@@ -97,7 +106,13 @@ export async function prepareUpscale(auth: Authority, input: UpscaleInput) {
 }
 export async function validateUpscalePlan(snapshot: any) {
   const current = await dependencies(snapshot.draft);
-  if (current.modelId !== snapshot.draft.modelId || digest(current.source) !== digest(snapshot.source)
+  if (current.modelId !== snapshot.draft.modelId || digest(Object.fromEntries(Object.keys(snapshot.source).map(k => [k, (current.source as any)[k]]))) !== digest(snapshot.source)
       || current.modelFingerprint !== snapshot.modelFingerprint)
     fail("PLAN_STALE", "The upscale source or configuration changed. Prepare a new plan.");
+  if (snapshot.controls) {
+    let currentControls;
+    try { currentControls = resolveUpscaleControls(snapshot.draft.options, current.source, snapshot.draft.frameInterpolation); }
+    catch { fail("PLAN_STALE", "Upscale controls no longer validate. Prepare a new plan."); }
+    if (digest(currentControls) !== digest(snapshot.controls)) fail("PLAN_STALE", "Upscale controls changed. Prepare a new plan.");
+  }
 }

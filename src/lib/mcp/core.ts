@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { upscaleOptions } from "./upscale-controls";
 import { authoringInputSchemas } from "./authoring-schemas";
 import { vibeInputSchemas } from "./vibe-schemas";
 import { prisma } from "@/lib/prisma";
@@ -56,7 +57,7 @@ export const mediaRef = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("job_output"), jobId: id, outputId: id }).strict(),
 ]);
 export type MediaRef = z.infer<typeof mediaRef>;
-export const upscaleInput = z.object({ source: mediaRef, frameInterpolation: z.boolean().default(false), requestKey }).strict();
+export const upscaleInput = z.object({ source: mediaRef, frameInterpolation: z.boolean().default(false), options: upscaleOptions.optional(), requestKey }).strict();
 export type UpscaleInput = z.infer<typeof upscaleInput>;
 // Internal bridge only; deliberately absent from public MCP input schemas.
 export type InternalMediaRef = MediaRef | { kind: "dataset_upload"; uploadId: string };
