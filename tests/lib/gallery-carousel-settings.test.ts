@@ -26,10 +26,18 @@ describe('gallery carousel settings', () => {
       id: 'default',
       name: 'Default',
       orderMode: 'random',
+      layoutMode: 'classic',
       portraitCycles: 10,
       landscapeCycles: 1,
       slotActivationSeconds: 10,
     });
+  });
+
+  it('persists Mixed and defaults missing or invalid layouts to Classic', () => {
+    for (const [stored, expected] of [['mixed', 'mixed'], ['classic', 'classic'], ['invalid', 'classic'], [undefined, 'classic']]) {
+      const flow = normalizeGalleryCarouselFlowSettings({ profiles: { default: { layoutMode: stored } } });
+      expect(getActiveGalleryCarouselFlowProfile(flow).layoutMode).toBe(expected);
+    }
   });
 
   it('migrates legacy Flow image interval into the next-slot activation setting', () => {

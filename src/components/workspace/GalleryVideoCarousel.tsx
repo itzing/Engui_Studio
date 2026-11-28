@@ -33,6 +33,13 @@ import {
   shouldSpawnAdjacentGalleryCarouselSlot,
 } from '@/lib/galleryVideoCarousel';
 
+import {
+  advanceGalleryMixedFlow,
+  createGalleryMixedFlow,
+  getGalleryMixedFlowSlotLayout,
+  type GalleryMixedFlowState,
+} from '@/lib/galleryMixedFlow';
+
 type GalleryCarouselAsset = {
   id: string;
   workspaceId: string;
@@ -86,6 +93,8 @@ type CarouselSlot = {
   height: number;
   zIndex?: number;
   flowSlotIndex?: number;
+  flowCellIndex?: number;
+  flowMixedSerial?: number;
   flowOrientation?: GalleryFlowOrientation;
   imageCycleMs?: number;
   activeImageIndex?: number;
@@ -354,6 +363,7 @@ type GalleryVideoCarouselProps = {
   initialSpeed?: number;
   initialScrubSpeedMultiplier?: number;
   showControls?: boolean;
+  allowMixedFlow?: boolean;
   enableKeyboardControls?: boolean;
   movementAxis?: CarouselMovementAxis;
   initialGalleryViewEnabled?: boolean;
@@ -375,6 +385,7 @@ export function GalleryVideoCarousel({
   initialSpeed = 1,
   initialScrubSpeedMultiplier = DEFAULT_KEYBOARD_SCRUB_SPEED_MULTIPLIER,
   showControls = true,
+  allowMixedFlow = true,
   enableKeyboardControls = true,
   movementAxis = 'horizontal',
   initialGalleryViewEnabled = false,
@@ -420,6 +431,8 @@ export function GalleryVideoCarousel({
   const flowModeRef = useRef(false);
   const flowSettingsRef = useRef<GalleryCarouselFlowSettings>(getDefaultGalleryCarouselSettings().flow);
   const flowSourceFeedRef = useRef<Array<GalleryCarouselFeedItem<GalleryCarouselAsset, GalleryCarouselAsset>>>([]);
+  const mixedFlowHistoryRef = useRef<GalleryMixedFlowState<GalleryCarouselFeedItem<GalleryCarouselAsset, GalleryCarouselAsset>>[]>([]);
+  const mixedFlowHistoryIndexRef = useRef(0);
   const flowQueueIndexRef = useRef(0);
   const flowOrientationRef = useRef<GalleryFlowOrientation | null>(null);
   const flowLastSlotIndexRef = useRef(0);
@@ -601,6 +614,10 @@ export function GalleryVideoCarousel({
     });
   }, []);
 
+  const isMixedFlow = useCallback((settings = flowSettingsRef.current) => (
+    allowMixedFlow && getActiveGalleryCarouselFlowProfile(settings).layoutMode === 'mixed'
+  ), [allowMixedFlow]);
+
   const buildFlowSlot = useCallback((
     entry: GalleryCarouselFeedItem<GalleryCarouselAsset, GalleryCarouselAsset>,
     queueIndex: number,
@@ -623,12 +640,39 @@ export function GalleryVideoCarousel({
     };
   }, []);
 
+  const renderMixedFlowState = useCallback((state: GalleryMixedFlowState<GalleryCarouselFeedItem<GalleryCarouselAsset, GalleryCarouselAsset>>) => {
+    const existing = new Map(activeSlotsRef.current.map((slot) => [slot.flowMixedSerial, slot]));
+    const slots = state.cells.flatMap((cell, cellIndex) => cell.slots.map((item) => ({
+      ...(existing.get(item.serial) || buildFlowSlot(item.entry, 0, item.slotIndex, cell.orientation!)),
+      flowCellIndex: cellIndex,
+      flowMixedSerial: item.serial,
+      ...getGalleryMixedFlowSlotLayout(stageSizeRef.current, cellIndex, cell.orientation!, item.slotIndex),
+    })));
+    activeSlotsRef.current = slots;
+    flowLastActivatedInstanceIdRef.current = slots[slots.length - 1]?.instanceId || null;
+    clearFlowAdvanceTimer();
+    setActiveSlots(slots);
+    setFeedEnded(slots.length === 0);
+  }, [buildFlowSlot, clearFlowAdvanceTimer]);
+
+  const resetMixedFlow = useCallback(() => {
+    const state = createGalleryMixedFlow(flowSourceFeedRef.current, getGalleryFlowFeedEntryOrientation, getActiveGalleryCarouselFlowProfile(flowSettingsRef.current));
+    mixedFlowHistoryRef.current = [state];
+    mixedFlowHistoryIndexRef.current = 0;
+    activeSlotsRef.current = [];
+    renderMixedFlowState(state);
+  }, [renderMixedFlowState]);
+
   const activateFlowQueueIndex = useCallback((
     targetQueueIndex: number,
     reason: 'auto' | 'manual' | 'reset' = 'auto',
     slotDirection: -1 | 0 | 1 = reason === 'reset' ? 0 : 1,
   ) => {
     if (!flowModeRef.current) return;
+    if (isMixedFlow()) {
+      if (reason === 'reset') resetMixedFlow();
+      return;
+    }
     const queue = feedRef.current;
     if (queue.length === 0) return;
     const safeQueueIndex = positiveModulo(Math.floor(targetQueueIndex), queue.length);
@@ -665,7 +709,7 @@ export function GalleryVideoCarousel({
     setNextIndex(nextIndexRef.current);
     setFeedEnded(false);
     setActiveSlots(nextSlots);
-  }, [buildFlowSlot, clearFlowAdvanceTimer]);
+  }, [buildFlowSlot, clearFlowAdvanceTimer, isMixedFlow, resetMixedFlow]);
 
   const resetFlowFeed = useCallback((sourceFeed: Array<GalleryCarouselFeedItem<GalleryCarouselAsset, GalleryCarouselAsset>>) => {
     flowSourceFeedRef.current = sourceFeed;
@@ -692,6 +736,23 @@ export function GalleryVideoCarousel({
 
   const activateFlowRelative = useCallback((delta: -1 | 1, reason: 'auto' | 'manual' = 'manual') => {
     if (!flowModeRef.current || feedRef.current.length === 0) return;
+    if (isMixedFlow()) {
+      const history = mixedFlowHistoryRef.current;
+      const currentIndex = mixedFlowHistoryIndexRef.current;
+      if (!history.length) return;
+      if (delta < 0) {
+        mixedFlowHistoryIndexRef.current = Math.max(0, currentIndex - 1);
+      } else if (currentIndex < history.length - 1) {
+        mixedFlowHistoryIndexRef.current += 1;
+      } else {
+        history.push(advanceGalleryMixedFlow(history[currentIndex], getActiveGalleryCarouselFlowProfile(flowSettingsRef.current)));
+        // Bound history without retaining media elements or growing with playback time.
+        if (history.length > 40) history.shift();
+        mixedFlowHistoryIndexRef.current = history.length - 1;
+      }
+      renderMixedFlowState(history[mixedFlowHistoryIndexRef.current]);
+      return;
+    }
     let queue = feedRef.current;
     let targetIndex = flowQueueIndexRef.current + delta;
     const profile = getActiveGalleryCarouselFlowProfile(flowSettingsRef.current);
@@ -707,7 +768,7 @@ export function GalleryVideoCarousel({
     }
     if (queue.length === 0) return;
     activateFlowQueueIndex(targetIndex, reason, delta);
-  }, [activateFlowQueueIndex, buildFlowQueueFromSource]);
+  }, [activateFlowQueueIndex, buildFlowQueueFromSource, isMixedFlow, renderMixedFlowState]);
 
   const rebuildActiveFlowQueue = useCallback((settings: GalleryCarouselFlowSettings = flowSettingsRef.current) => {
     const queue = buildFlowQueueFromSource(flowSourceFeedRef.current, settings);
@@ -734,6 +795,8 @@ export function GalleryVideoCarousel({
     useGalleryView: boolean,
     useFlowMode = flowModeRef.current,
   ) => {
+    mixedFlowHistoryRef.current = [];
+    mixedFlowHistoryIndexRef.current = 0;
     if (!workspaceId) {
       setSourceVideos([]);
       setSourceImages([]);
@@ -1089,6 +1152,13 @@ export function GalleryVideoCarousel({
       const rect = element.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
         stageSizeRef.current = { width: rect.width, height: rect.height };
+        if (flowModeRef.current) {
+          activeSlotsRef.current = activeSlotsRef.current.map((slot) => slot.flowCellIndex === undefined ? slot : {
+            ...slot,
+            ...getGalleryMixedFlowSlotLayout(stageSizeRef.current, slot.flowCellIndex, slot.flowOrientation!, slot.flowSlotIndex || 0),
+          });
+          setActiveSlots(activeSlotsRef.current);
+        }
       }
     };
 
@@ -1713,7 +1783,7 @@ export function GalleryVideoCarousel({
 
   useEffect(() => {
     clearFlowAdvanceTimer();
-    if (!flowMode || paused || isLoading || feedRef.current.length <= 1 || (manageVideoLifecycle && !isMediaPageVisible)) return;
+    if (!flowMode || paused || isLoading || feedRef.current.length === 0 || (!isMixedFlow() && feedRef.current.length <= 1) || (manageVideoLifecycle && !isMediaPageVisible)) return;
 
     const latestInstanceId = flowLastActivatedInstanceIdRef.current;
     const latestSlot = latestInstanceId
@@ -1729,7 +1799,7 @@ export function GalleryVideoCarousel({
     }, delayMs);
 
     return () => clearFlowAdvanceTimer();
-  }, [activateFlowRelative, activeFlowProfile.slotActivationSeconds, activeSlots, clearFlowAdvanceTimer, flowMode, isLoading, paused, manageVideoLifecycle, isMediaPageVisible]);
+  }, [activateFlowRelative, activeFlowProfile.slotActivationSeconds, activeSlots, clearFlowAdvanceTimer, flowMode, isLoading, paused, manageVideoLifecycle, isMediaPageVisible, isMixedFlow]);
 
   const handleFlowVideoEnded = useCallback((instanceId: string, video: HTMLVideoElement) => {
     if (!flowModeRef.current) return;
@@ -1956,7 +2026,9 @@ export function GalleryVideoCarousel({
     const stage = stageSizeRef.current;
     activeSlotsRef.current = activeSlotsRef.current.map((slot) => {
       if (flowModeRef.current && slot.flowOrientation) {
-        const layout = buildFlowSlotLayout(
+        const layout = slot.flowCellIndex !== undefined
+          ? getGalleryMixedFlowSlotLayout(stage, slot.flowCellIndex, slot.flowOrientation, slot.flowSlotIndex || 0)
+          : buildFlowSlotLayout(
           slot.entry,
           stage,
           measuredRatios,
@@ -2451,6 +2523,27 @@ export function GalleryVideoCarousel({
             </div>
 
             <div className="space-y-5">
+              {allowMixedFlow ? (
+                <div>
+                  <div className="mb-2 text-xs font-medium uppercase text-white/45">Layout</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['classic', 'mixed'] as const).map((layoutMode) => (
+                      <button
+                        key={layoutMode}
+                        type="button"
+                        aria-pressed={activeFlowProfile.layoutMode === layoutMode}
+                        className={`h-9 rounded-md border text-sm transition-colors ${activeFlowProfile.layoutMode === layoutMode ? 'border-lime-300/45 bg-lime-500/15 text-lime-100' : 'border-white/10 bg-white/[0.03] text-white/65 hover:bg-white/[0.07]'}`}
+                        onClick={() => updateFlowProfile({ layoutMode })}
+                      >
+                        {layoutMode === 'classic' ? 'Classic' : 'Mixed'}
+                      </button>
+                    ))}
+                  </div>
+                  {activeFlowProfile.layoutMode === 'mixed' ? (
+                    <p className="mt-2 text-xs text-white/45">Four cells: one landscape or three portraits each. Each cell picks its format after its cycles finish.</p>
+                  ) : null}
+                </div>
+              ) : null}
               <div>
                 <div className="mb-2 text-xs font-medium uppercase text-white/45">Order</div>
                 <div className="grid grid-cols-2 gap-2">
@@ -2598,6 +2691,9 @@ export function GalleryVideoCarousel({
             return (
             <div
               key={slot.instanceId}
+              data-flow-cell={slot.flowCellIndex}
+              data-flow-slot={slot.flowSlotIndex}
+              data-flow-orientation={slot.flowOrientation}
               className={`absolute overflow-hidden bg-black ${tiktokModeRef.current ? '' : 'rounded-md border border-white/10 shadow-[0_24px_80px_rgba(0,0,0,0.45)]'}`}
               style={{
                 width: `${slot.width}px`,
@@ -2639,7 +2735,8 @@ export function GalleryVideoCarousel({
                           }
                         } else {
                           const latestTikTokCurrentSlot = tiktokModeRef.current ? getCurrentTikTokSlot() : null;
-                          if (isTikTokSlot && latestTikTokCurrentSlot?.instanceId !== slot.instanceId) {
+                          if ((isTikTokSlot && latestTikTokCurrentSlot?.instanceId !== slot.instanceId)
+                            || (isFlowSlot && !activeSlotsRef.current.some((active) => active.instanceId === slot.instanceId))) {
                             releaseVideoElementSource(videoRefs.current[slot.instanceId]);
                           }
                           delete videoRefs.current[slot.instanceId];

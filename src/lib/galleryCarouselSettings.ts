@@ -18,6 +18,7 @@ export type GalleryCarouselFlowProfileSettings = {
   id: string;
   name: string;
   orderMode: GalleryCarouselFlowOrderMode;
+  layoutMode: 'classic' | 'mixed';
   portraitCycles: number;
   landscapeCycles: number;
   slotActivationSeconds: number;
@@ -37,6 +38,7 @@ export const GALLERY_CAROUSEL_DEFAULT_FLOW_PROFILE: GalleryCarouselFlowProfileSe
   id: DEFAULT_FLOW_PROFILE_ID,
   name: 'Default',
   orderMode: 'order',
+  layoutMode: 'classic',
   portraitCycles: 1,
   landscapeCycles: 1,
   slotActivationSeconds: 5,
@@ -65,6 +67,7 @@ function normalizeGalleryCarouselFlowProfile(
     id,
     name: typeof stored.name === 'string' && stored.name.trim().length > 0 ? stored.name.trim() : fallback.name,
     orderMode: stored.orderMode === 'random' ? 'random' : stored.orderMode === 'order' ? 'order' : fallback.orderMode,
+    layoutMode: stored.layoutMode === 'mixed' ? 'mixed' : stored.layoutMode === 'classic' ? 'classic' : fallback.layoutMode,
     portraitCycles: clampInteger(stored.portraitCycles, fallback.portraitCycles, 1, 10),
     landscapeCycles: clampInteger(stored.landscapeCycles, fallback.landscapeCycles, 1, 10),
     slotActivationSeconds: clampInteger(

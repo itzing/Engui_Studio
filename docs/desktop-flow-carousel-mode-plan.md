@@ -4,7 +4,7 @@
 
 Add a separate desktop-only Flow mode beside the existing Gallery Carousel. Flow uses the same gallery filters, but owns its queue ordering, layout rhythm, controls, and persisted settings.
 
-## Confirmed Behavior
+## Classic Behavior
 
 - Flow is a separate desktop mode, similar to how TikTok is a separate mobile mode.
 - Flow uses the carousel filters, favorites filter, and gallery/search bucket filters.
@@ -54,6 +54,7 @@ flow: {
       id: 'default',
       name: 'Default',
       orderMode: 'order' | 'random',
+      layoutMode: 'classic' | 'mixed',
       portraitCycles: number,
       landscapeCycles: number,
       slotActivationSeconds: number
@@ -74,3 +75,37 @@ Profiles are not part of this implementation, but the data model should make add
 ## Rollback
 
 Revert the implementation commit, run `npm run build`, and restart `engui-studio.service`.
+
+
+## Mixed Layout (ENGUI-626)
+
+Desktop Flow Settings now includes **Classic / Mixed**. Missing or invalid stored
+layout values fall back to Classic. Mobile explicitly opts out of Mixed without
+overwriting the desktop preference. No MCP, API, database or endpoint changes.
+
+Mixed keeps a fixed 2x2 outer grid in the Classic landscape cell order. Each cell
+independently chooses portrait or landscape at the start and after its block ends:
+
+- Landscape: one item fills the cell; a block is `landscapeCycles` activations.
+- Portrait: three equal-width, contained slots inside the cell; a block is
+  `3 * portraitCycles` activations. As in Classic, each new portrait block fills
+  progressively: first slot immediately, then the next slots at the configured interval.
+- A shared Next slot clock activates one slot in each cell. Cell orientation,
+  cycle count and slot cursor remain independent. Changing one cell's format
+  clears only that cell, not neighboring cells. If the same format is drawn again,
+  existing slots stay mounted while rotation continues.
+- Format selection is random even in Order mode. Order/Random controls the item
+  pools separately. Pools are shared across cells, use the existing filtered feed,
+  exclude square/unknown items, and avoid visible duplicates whenever possible.
+  If an orientation is absent, use the other; short pools reuse available items.
+- Pause stops rotation, not playback. Ended videos replay in place. Replaced video
+  sources are released. Resizing preserves media instances and recalculates cell bounds.
+- Next advances all cells one tick. Previous restores the previous whole-grid
+  snapshot, including prior random choices; Next replays forward history before
+  drawing new choices. History is bounded to 40 snapshots and cleared on feed reload.
+- Portraits retain full height with contain; landscapes use cover, as in Classic.
+
+Owner performs manual visual/performance verification, including up to 12 videos.
+Automated coverage verifies cell cycles, independent switches, de-duplication,
+short pools, geometry, persistence, navigation, pause/timer, source release and
+mobile opt-out alongside the existing Classic/TikTok/feed regression suites.

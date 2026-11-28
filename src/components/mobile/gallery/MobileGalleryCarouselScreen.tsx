@@ -364,6 +364,7 @@ export default function MobileGalleryCarouselScreen() {
                 initialTiktokMode={tiktokMode}
                 currentGalleryAssetId={currentGalleryAssetId}
                 showControls={false}
+                allowMixedFlow={false}
                 enableKeyboardControls={false}
                 movementAxis={shouldShowVerticalPlayer ? 'vertical' : 'horizontal'}
               />

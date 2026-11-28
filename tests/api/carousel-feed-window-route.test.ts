@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 const { mockPrisma } = vi.hoisted(() => ({
   mockPrisma: {
+    workspace: { findUnique: vi.fn(async () => ({ id: 'ws-1', userId: 'user-with-settings', lifecycle: 'active', revision: 1 })) },
     galleryAsset: {
       findMany: vi.fn(),
     },
