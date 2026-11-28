@@ -4,6 +4,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { normalizeChipArray, normalizeStatus, serializeChipArray, toVibeSummary } from '@/lib/vibes/utils';
 
+import { vibeUsageInstructionsSchema } from '@/lib/vibes/usageInstructions';
+
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
@@ -41,6 +43,11 @@ async function POSTImpl(request: NextRequest) {
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
     const baseDescription = typeof body?.baseDescription === 'string' ? body.baseDescription.trim() : '';
 
+    const usageInstructions = vibeUsageInstructionsSchema.safeParse(body?.usageInstructions === undefined ? '' : body.usageInstructions);
+    if (!usageInstructions.success) {
+      return NextResponse.json({ success: false, error: 'usageInstructions must be text of at most 8000 characters' }, { status: 400 });
+    }
+
     if (!name) {
       return NextResponse.json({ success: false, error: 'name is required' }, { status: 400 });
     }
@@ -54,6 +61,7 @@ async function POSTImpl(request: NextRequest) {
         workspaceId: requireWorkspaceId(),
         name,
         baseDescription,
+        usageInstructions: usageInstructions.data,
         tags: serializeChipArray(body?.tags),
         compatibleSceneTypes: serializeChipArray(body?.compatibleSceneTypes),
         status: 'active',

@@ -495,6 +495,7 @@ model VibePreset {
   id                   String        @id @default(uuid())
   name                 String
   baseDescription      String
+  usageInstructions    String        @default("")
   tags                 String        @default("[]")
   compatibleSceneTypes String        @default("[]")
   status               String        @default("active")

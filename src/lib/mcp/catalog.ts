@@ -399,7 +399,7 @@ export async function listRecords(kind: string, args: any) {
       where: { ...after, status: "active", ...(q ? { name: q } : {}) },
       orderBy: { id: "asc" },
       take: args.limit + 1,
-      select: { id: true, name: true, baseDescription: true },
+      select: { id: true, name: true, baseDescription: true, usageInstructions: true },
     })).map(row => ({ ...row, ...preferredVibeMarker(row.id, "active", preferredId) }));
   }
   if (kind === "loras") {

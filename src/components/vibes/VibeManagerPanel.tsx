@@ -11,12 +11,15 @@ import { useToast } from '@/components/ui/toast';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { VibeExtractResult, VibePresetSummary, VibeSortMode } from '@/lib/vibes/types';
 
+import { VIBE_USAGE_INSTRUCTIONS_MAX_LENGTH } from '@/lib/vibes/usageInstructions';
+
 type VibeListMode = 'active' | 'trash';
 
 type DraftVibe = {
   id: string | null;
   name: string;
   baseDescription: string;
+  usageInstructions: string;
   tags: string[];
   compatibleSceneTypes: string[];
   baseline: string;
@@ -34,9 +37,10 @@ function emptyDraft(): DraftVibe {
     id: null,
     name: '',
     baseDescription: '',
+    usageInstructions: '',
     tags: [],
     compatibleSceneTypes: [],
-    baseline: JSON.stringify({ name: '', baseDescription: '', tags: [], compatibleSceneTypes: [] }),
+    baseline: JSON.stringify({ name: '', baseDescription: '', usageInstructions: '', tags: [], compatibleSceneTypes: [] }),
   };
 }
 
@@ -45,11 +49,13 @@ function buildDraft(vibe: VibePresetSummary): DraftVibe {
     id: vibe.id,
     name: vibe.name,
     baseDescription: vibe.baseDescription,
+    usageInstructions: vibe.usageInstructions ?? '',
     tags: [...vibe.tags],
     compatibleSceneTypes: [...vibe.compatibleSceneTypes],
     baseline: JSON.stringify({
       name: vibe.name,
       baseDescription: vibe.baseDescription,
+      usageInstructions: vibe.usageInstructions ?? '',
       tags: vibe.tags,
       compatibleSceneTypes: vibe.compatibleSceneTypes,
     }),
@@ -62,9 +68,10 @@ function cloneDraft(source: DraftVibe): DraftVibe {
     id: null,
     name: nextName,
     baseDescription: source.baseDescription,
+    usageInstructions: source.usageInstructions,
     tags: [...source.tags],
     compatibleSceneTypes: [...source.compatibleSceneTypes],
-    baseline: JSON.stringify({ name: '', baseDescription: '', tags: [], compatibleSceneTypes: [] }),
+    baseline: JSON.stringify({ name: '', baseDescription: '', usageInstructions: '', tags: [], compatibleSceneTypes: [] }),
   };
 }
 
@@ -84,6 +91,7 @@ function draftFingerprint(draft: DraftVibe | null): string {
   return JSON.stringify({
     name: draft.name.trim(),
     baseDescription: draft.baseDescription.trim(),
+    usageInstructions: draft.usageInstructions.trim(),
     tags: draft.tags,
     compatibleSceneTypes: draft.compatibleSceneTypes,
   });
@@ -91,7 +99,7 @@ function draftFingerprint(draft: DraftVibe | null): string {
 
 function matchesSearch(vibe: VibePresetSummary, query: string): boolean {
   if (!query) return true;
-  const haystack = [vibe.name, vibe.baseDescription, ...vibe.tags, ...vibe.compatibleSceneTypes].join(' ').toLowerCase();
+  const haystack = [vibe.name, vibe.baseDescription, vibe.usageInstructions, ...vibe.tags, ...vibe.compatibleSceneTypes].join(' ').toLowerCase();
   return haystack.includes(query);
 }
 
@@ -188,7 +196,7 @@ export default function VibeManagerPanel({ onRequestClose }: { onRequestClose?: 
       if (!response.ok || !data.success) {
         throw new Error(data.error || 'Failed to load vibes');
       }
-      const nextVibes = Array.isArray(data.vibes) ? data.vibes : [];
+      const nextVibes: VibePresetSummary[] = Array.isArray(data.vibes) ? data.vibes : [];
       setVibes(nextVibes);
       const nextSelectedId = preferredId === undefined
         ? (selectedId && nextVibes.some((item) => item.id === selectedId) ? selectedId : nextVibes[0]?.id || null)
@@ -241,6 +249,7 @@ export default function VibeManagerPanel({ onRequestClose }: { onRequestClose?: 
       const payload = {
         name: draft.name.trim(),
         baseDescription: draft.baseDescription.trim(),
+        usageInstructions: draft.usageInstructions.trim(),
         tags: draft.tags,
         compatibleSceneTypes: draft.compatibleSceneTypes,
       };
@@ -305,9 +314,10 @@ export default function VibeManagerPanel({ onRequestClose }: { onRequestClose?: 
         id: null,
         name: extracted.name || '',
         baseDescription: extracted.baseDescription || '',
+        usageInstructions: '',
         tags: Array.isArray(extracted.tags) ? extracted.tags : [],
         compatibleSceneTypes: Array.isArray(extracted.compatibleSceneTypes) ? extracted.compatibleSceneTypes : [],
-        baseline: JSON.stringify({ name: '', baseDescription: '', tags: [], compatibleSceneTypes: [] }),
+        baseline: JSON.stringify({ name: '', baseDescription: '', usageInstructions: '', tags: [], compatibleSceneTypes: [] }),
       });
       setTagInput('');
       setSceneTypeInput('');
@@ -429,7 +439,7 @@ export default function VibeManagerPanel({ onRequestClose }: { onRequestClose?: 
         <div className="flex min-w-0 flex-1 flex-col rounded-xl border border-border bg-card">
           <div className="flex flex-wrap items-center gap-2 border-b border-border p-4">
             <Button size="sm" onClick={() => requestNavigation({ kind: 'new' })} disabled={listMode === 'trash'}><PlusIcon className="mr-2 h-4 w-4" />New</Button>
-            <Button size="sm" variant="outline" onClick={() => requestNavigation({ kind: 'clone' })} disabled={listMode === 'trash' || (!selectedVibe && !draft.name && !draft.baseDescription && draft.tags.length === 0 && draft.compatibleSceneTypes.length === 0)}><DocumentDuplicateIcon className="mr-2 h-4 w-4" />Clone</Button>
+            <Button size="sm" variant="outline" onClick={() => requestNavigation({ kind: 'clone' })} disabled={listMode === 'trash' || (!selectedVibe && !draft.name && !draft.baseDescription && !draft.usageInstructions && draft.tags.length === 0 && draft.compatibleSceneTypes.length === 0)}><DocumentDuplicateIcon className="mr-2 h-4 w-4" />Clone</Button>
             {listMode === 'trash' ? (
               <Button size="sm" variant="outline" onClick={() => void handleTrashAction('restore')} disabled={!selectedVibe}><ArrowUturnLeftIcon className="mr-2 h-4 w-4" />Restore</Button>
             ) : (
@@ -470,6 +480,20 @@ export default function VibeManagerPanel({ onRequestClose }: { onRequestClose?: 
                   placeholder="Describe the reusable vibe core"
                   className="min-h-[220px] w-full rounded-lg border border-border bg-background px-3 py-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
                 />
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="vibe-usage-instructions" className="text-xs font-medium uppercase tracking-wide text-muted-foreground">When to use</label>
+                <textarea
+                  id="vibe-usage-instructions"
+                  value={draft.usageInstructions}
+                  maxLength={VIBE_USAGE_INSTRUCTIONS_MAX_LENGTH}
+                  disabled={listMode === 'trash'}
+                  onChange={(event) => setDraft((current) => ({ ...current, usageInstructions: event.target.value }))}
+                  placeholder="When should this Vibe be used? Include suitable scenes and cases to avoid."
+                  className="min-h-[120px] w-full rounded-lg border border-border bg-background px-3 py-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+                />
+                <p className="text-xs text-muted-foreground">Optional selection guidance for you and connected agents. Not added to the image prompt.</p>
               </div>
 
               {renderChipField('Tags', draft.tags, (next) => setDraft((current) => ({ ...current, tags: next })), tagInput, setTagInput, listMode === 'trash')}

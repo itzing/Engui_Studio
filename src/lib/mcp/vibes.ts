@@ -24,7 +24,7 @@ export async function listVibes(args: any) {
   const rows = await prisma.vibePreset.findMany({ where: {
     workspaceId: requireWorkspaceId(), status: args.status,
     ...(after ? { id: { gt: after } } : {}),
-    ...(args.query ? { OR: [{ name: { contains: args.query } }, { tags: { contains: args.query } }] } : {}),
+    ...(args.query ? { OR: [{ name: { contains: args.query } }, { tags: { contains: args.query } }, { usageInstructions: { contains: args.query } }] } : {}),
   }, orderBy: { id: "asc" }, take: args.limit + 1 });
   const preferredId = await preferredVibeId();
   const items = rows.slice(0, args.limit).map(row => ({ ...vibeResult(row), ...preferredVibeMarker(row.id, row.status, preferredId) }));
@@ -34,7 +34,7 @@ export async function createVibe(auth: Authority, args: any) {
   return receipt("create_vibe", args.requestKey, args, async tx => {
     await assertCredential(auth.credentialId, auth.workspace.id, "curate", tx);
     const row = await tx.vibePreset.create({ data: {
-      workspaceId: requireWorkspaceId(), name: args.name, baseDescription: args.baseDescription,
+      workspaceId: requireWorkspaceId(), name: args.name, baseDescription: args.baseDescription, usageInstructions: args.usageInstructions ?? "",
       tags: serializeChipArray(args.tags), compatibleSceneTypes: serializeChipArray(args.compatibleSceneTypes), status: "active",
     } });
     return { ...vibeResult(row), changed: true };

@@ -6,6 +6,7 @@ export interface VibePresetSummary {
   id: string;
   name: string;
   baseDescription: string;
+  usageInstructions: string;
   tags: string[];
   compatibleSceneTypes: string[];
   status: VibePresetStatus;

@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { normalizeStatus, serializeChipArray, toVibeSummary } from '@/lib/vibes/utils';
 
+import { vibeUsageInstructionsSchema } from '@/lib/vibes/usageInstructions';
+
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
@@ -19,6 +21,11 @@ async function PUTImpl(request: NextRequest, context: { params: Promise<{ id: st
     const name = typeof body?.name === 'string' ? body.name.trim() : existing.name;
     const baseDescription = typeof body?.baseDescription === 'string' ? body.baseDescription.trim() : existing.baseDescription;
 
+    const usageInstructions = vibeUsageInstructionsSchema.safeParse(body?.usageInstructions === undefined ? existing.usageInstructions : body.usageInstructions);
+    if (!usageInstructions.success) {
+      return NextResponse.json({ success: false, error: 'usageInstructions must be text of at most 8000 characters' }, { status: 400 });
+    }
+
     if (!name) {
       return NextResponse.json({ success: false, error: 'name is required' }, { status: 400 });
     }
@@ -32,6 +39,7 @@ async function PUTImpl(request: NextRequest, context: { params: Promise<{ id: st
       data: {
         name,
         baseDescription,
+        usageInstructions: usageInstructions.data,
         tags: serializeChipArray(body?.tags),
         compatibleSceneTypes: serializeChipArray(body?.compatibleSceneTypes),
       },

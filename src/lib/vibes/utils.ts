@@ -4,6 +4,7 @@ type PersistedVibeRecord = {
   id: string;
   name: string;
   baseDescription: string;
+  usageInstructions?: string;
   tags: string | null;
   compatibleSceneTypes: string | null;
   status: string;
@@ -52,6 +53,7 @@ export function toVibeSummary(record: PersistedVibeRecord): VibePresetSummary {
     id: record.id,
     name: record.name,
     baseDescription: record.baseDescription,
+    usageInstructions: record.usageInstructions ?? '',
     tags: parseJsonArray(record.tags),
     compatibleSceneTypes: parseJsonArray(record.compatibleSceneTypes),
     status: normalizeStatus(record.status),

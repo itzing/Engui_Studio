@@ -177,3 +177,52 @@ it("rejects queued work after Vibe edits before dispatch, but metadata-only edit
   expect((await f.call("engui_get_batch", { batchId: b.batchId })).variants[0].errorCode).toBe("PLAN_STALE");
   const fresh = await f.plan(updated); await f.change(updated, { tags: ["metadata"] }); await f.start(fresh); await processMcpWorkspace(f.ws.id); expect(remote.submit).toHaveBeenCalledOnce();
 });
+
+it("exposes editable selection guidance without changing generation prompts or invalidating plans", async () => {
+  const f = await fixture(), guidance = "Use for quiet winter scenes. Avoid action shots.";
+  const v = await f.create({ usageInstructions: "  " + guidance + "  " });
+  expect(v.usageInstructions).toBe(guidance);
+  expect((await f.call("engui_list_presets", { kind: "vibes" })).items[0].usageInstructions).toBe(guidance);
+  expect((await f.call("engui_list_vibes", { query: "winter" })).items[0].usageInstructions).toBe(guidance);
+  const p = await f.plan(v);
+  expect(p.snapshot.variants[0].prompt).toBe("Warm cinematic lighting.\n\nA blue square.");
+  expect(JSON.stringify(p.snapshot)).not.toContain(guidance);
+  const changed = await f.change(v, { usageInstructions: "Use for dawn landscapes." });
+  expect(changed.editRevision).not.toBe(v.editRevision);
+  await expect(f.change(v, { usageInstructions: "Stale" })).rejects.toMatchObject({ code: "REVISION_CONFLICT" });
+  await f.start(p); await processMcpWorkspace(f.ws.id);
+  expect(remote.submit).toHaveBeenCalledOnce();
+  const input = remote.submit.mock.calls[0][0], plain = decryptStructuredEnvelope<any>(Buffer.alloc(32), input._secure, input._secure.binding);
+  expect(plain.prompt).toBe("Warm cinematic lighting.\n\nA blue square.");
+  const kept = await f.change(changed, { tags: ["test"] });
+  expect(kept.usageInstructions).toBe(changed.usageInstructions);
+  const cleared = await f.change(kept, { usageInstructions: "" });
+  expect(cleared.usageInstructions).toBe("");
+  for (const value of [null, 1, "x".repeat(8001)])
+    await expect(f.change(cleared, { usageInstructions: value })).rejects.toThrow();
+});
+it("round-trips guidance between UI routes and MCP and preserves it for legacy UI updates", async () => {
+  const { POST, GET } = await import("@/app/api/vibes/route");
+  const { PUT } = await import("@/app/api/vibes/[id]/route");
+  const f = await fixture();
+  const request = (method: string, data?: any) => new Request("http://localhost/api/vibes", {
+    method, headers: { "x-workspace-id": f.ws.id, "content-type": "application/json" },
+    ...(data ? { body: JSON.stringify(data) } : {}),
+  });
+  const created = await POST(request("POST", { name: "UI Vibe", baseDescription: "Soft light.", usageInstructions: " For indoor portraits. " }));
+  expect(created.status).toBe(201);
+  const v = (await created.json()).vibe, context = { params: Promise.resolve({ id: v.id }) };
+  expect((await f.call("engui_get_vibe", { vibeId: v.id })).usageInstructions).toBe("For indoor portraits.");
+  expect((await (await GET(request("GET"))).json()).vibes[0].usageInstructions).toBe("For indoor portraits.");
+  const oldClient = await PUT(request("PUT", { name: "Renamed" }), context);
+  expect((await oldClient.json()).vibe.usageInstructions).toBe("For indoor portraits.");
+  const cleared = await PUT(request("PUT", { usageInstructions: "" }), context);
+  expect((await cleared.json()).vibe.usageInstructions).toBe("");
+  for (const usageInstructions of [null, {}, "x".repeat(8001)]) {
+    expect((await PUT(request("PUT", { usageInstructions }), context)).status).toBe(400);
+    expect((await POST(request("POST", { name: "Bad", baseDescription: "Valid.", usageInstructions }))).status).toBe(400);
+  }
+  const legacy = await POST(request("POST", { name: "Legacy", baseDescription: "Light." }));
+  expect((await legacy.json()).vibe.usageInstructions).toBe("");
+  expect(remote.submit).not.toHaveBeenCalled();
+});
