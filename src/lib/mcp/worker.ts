@@ -12,6 +12,7 @@ import { settleCancelledUnknownBatch } from "@/lib/uncertainJobs";
 import { requestJobCancellation } from "@/lib/jobManagement";
 import { assertCredential } from "./auth";
 import { loadPlan, validatePlan } from "./plans";
+import { readUpscaleSource } from "./upscale";
 import { readMedia } from "./media";
 import { readMask } from "./masks";
 import { readRegionalMask } from "./regional";
@@ -205,6 +206,12 @@ async function dispatch(v: any) {
       ...(d.mode === "image_to_image" ? { task_type: "image_to_image" } : {}),
     }))
       form.set(key, String(value));
+    if (plan.snapshot.operation === "upscale") {
+      const media = await readUpscaleSource(d.source);
+      if (media.snapshot.sha256 !== plan.snapshot.source.sha256)
+        fail("PLAN_STALE", "Upscale source bytes changed.");
+      form.set(media.snapshot.mediaType, new File([new Uint8Array(media.bytes)], media.filename, { type: media.snapshot.mimeType }));
+    }
     for (let i = 0; i < d.references.length; i++) {
       const image = await readMedia(d.references[i]);
       if (image.hash !== plan.snapshot.references[i].sha256)
@@ -264,6 +271,7 @@ async function dispatch(v: any) {
     await withWorkspaceActivity(workspaceId, "mcp-dispatch", async () => {
       const response = await providerAdapter.submit(form, {
         prompt: p.prompt,
+        ...(plan.snapshot.operation === "upscale" ? { upscale: true } : {}),
         ...(identity ? { identityEdit: identity.controls } : {}),
         ...(regional ? { regional } : {}),
         metadata: {

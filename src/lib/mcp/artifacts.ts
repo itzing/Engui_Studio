@@ -36,7 +36,7 @@ async function credentialAuthority(id: string, workspaceId: string) {
   if (!ws || ws.userId !== c.ownerId || ws.lifecycle !== "active") throw new HttpError(404, "Artifact is unavailable.");
   return { credential: c, auth: { credentialId: c.id, ownerId: c.ownerId, workspace: { id: ws.id, name: ws.name, revision: ws.revision }, scopes: JSON.parse(c.scopesJson) } as Authority };
 }
-async function openOriginal(source: MediaRef) {
+export async function openOriginal(source: MediaRef, maxBytes = Number.MAX_SAFE_INTEGER) {
   const workspaceId = requireWorkspaceId(), resolved = await resolveMedia(source, true);
   // Records choose the resource; no caller-supplied path or remote fetch.
   if (/[%\\?#]/.test(resolved.url) || resolved.url.split("/").some(p => p === "." || p === "..") || !resolved.url.startsWith("/"))
@@ -54,7 +54,7 @@ async function openOriginal(source: MediaRef) {
     if (!real.startsWith(root + path.sep) || (await fs.lstat(local)).isSymbolicLink()) fail("MEDIA_UNAVAILABLE", "Original bytes are unavailable.");
     handle = await fs.open(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const stat = await handle.stat();
-    if (!stat.isFile() || !Number.isSafeInteger(stat.size) || stat.size < 1) fail("MEDIA_UNAVAILABLE", "Original bytes are unavailable.");
+    if (!stat.isFile() || !Number.isSafeInteger(stat.size) || stat.size < 1 || stat.size > maxBytes) fail("MEDIA_UNAVAILABLE", "Original bytes are unavailable.");
     // Hash incrementally without loading large originals/videos into the MCP JSON response.
     const hash = createHash("sha256");
     for await (const chunk of handle.createReadStream({ start: 0, end: stat.size - 1, autoClose: false })) hash.update(chunk);

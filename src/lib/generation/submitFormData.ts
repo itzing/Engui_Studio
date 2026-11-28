@@ -109,6 +109,7 @@ function createUploadToS3(userId: string, language: 'ko' | 'en' = 'ko') {
 
 // Internal-only hooks: never populated from public form fields.
 export type PreparedSubmission = {
+  upscale?: boolean;
   identityEdit?: IdentityControls;
   regional?: {
     globalLoraCount:number;
@@ -426,6 +427,11 @@ async function submitOwnedGenerationFormData(formData: FormData, prepared?: Prep
             }
         });
 
+        // MCP upscale plans share this durable submission path, not the legacy route.
+        if (prepared?.upscale && ['upscale', 'video-upscale'].includes(modelId)) {
+            parameters.task_type = parameters.frame_interpolation ? 'upscale_and_interpolation' : 'upscale';
+        }
+
         // Batch seeds are already unique; preserve them independently of the saved UI preference.
         if (seedIsPreselected && (!model.parameters.some(param => param.name === 'seed')
             || !Number.isInteger(parameters.seed) || parameters.seed < 1 || parameters.seed > 2147483647
@@ -694,7 +700,9 @@ async function submitOwnedGenerationFormData(formData: FormData, prepared?: Prep
             }
 
             const endpoints = settings.runpod.endpoints as Record<string, string> | undefined;
-            const endpointId = endpoints?.[model.id] || model.api.endpoint;
+            const endpointId = prepared?.upscale
+                ? endpoints?.upscale
+                : endpoints?.[model.id] || model.api.endpoint;
 
             if (!endpointId) {
                 return NextResponse.json({

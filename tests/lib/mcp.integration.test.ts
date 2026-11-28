@@ -55,12 +55,14 @@ const directories: string[] = [];
 let bytes: Buffer;
 const scope = <T>(id: string, work: () => T) =>
   workspaceContext.run({ kind: "workspace", workspaceId: id }, work);
-async function fixture(scopes = ["read", "generate", "curate", "cancel"]) {
+async function fixture(scopes = ["read", "generate", "curate", "cancel"], protectedWorkspace = false) {
   const ws = await prisma.workspace.create({
     data: {
       id: randomUUID(),
       userId: "user-with-settings",
       name: randomUUID(),
+      isProtected: protectedWorkspace,
+      isDefault: protectedWorkspace,
     },
   });
   directories.push(path.join(process.cwd(), "public", "generations", "gallery", ws.id));
@@ -167,10 +169,10 @@ async function jobRoute(f: Awaited<ReturnType<typeof fixture>>, jobId:string, ac
   return {status:response.status,body:await response.json()};
 }
 describe("workspace-bound MCP integration", () => {
-  it("official SDK initializes and discovers 38 strict typed tools without an agent connection", async () => {
+  it("official SDK initializes and discovers 41 strict typed tools without an agent connection", async () => {
     const f = await fixture();
     const list = await f.client.listTools();
-    expect(list.tools).toHaveLength(40);
+    expect(list.tools).toHaveLength(41);
     expect(
       list.tools.every(
         (t) => t.inputSchema.additionalProperties === false && t.outputSchema,
@@ -178,7 +180,7 @@ describe("workspace-bound MCP integration", () => {
     ).toBe(true);
     const c = await f.call("engui_get_context");
     expect(c.limits.maxVariants).toBe(3);
-    expect(c.operations).toHaveLength(40);
+    expect(c.operations).toHaveLength(41);
     await f.client.close();
   });
   it("rejects invalid, missing, revoked and swapped-scope credentials and wrong hosts", async () => {
@@ -947,11 +949,7 @@ describe("workspace-bound MCP integration", () => {
 
   it("shared Default LoRA is the only cross-workspace library exception", async () => {
     const a = await fixture(),
-      b = await fixture();
-    await prisma.workspace.update({
-      where: { id: b.ws.id },
-      data: { isProtected: true },
-    });
+      b = await fixture(undefined, true); // Protected identity is immutable after insertion.
     const l = await scope(b.ws.id, () =>
       prisma.loRA.create({
         data: {

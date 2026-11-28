@@ -26,8 +26,12 @@ export const supportedModels = [
   "z-image",
   "qwen-image-edit",
   "qwen-image-edit-maskflow",
+  "upscale",
+  "video-upscale",
 ] as const;
 export function modes(model: string) {
+  if (model === "upscale") return ["image_upscale"];
+  if (model === "video-upscale") return ["video_upscale", "video_upscale_and_interpolation"];
   if (model === "qwen-image-edit-maskflow") return ["masked_image_edit"];
   return ["krea2-turbo", "z-image"].includes(model)
     ? ["text_to_image", "image_to_image"]
@@ -50,7 +54,7 @@ export async function modelConfiguration(modelId: string) {
   );
   const endpoint = (
     settings.runpod?.endpoints as Record<string, string> | undefined
-  )?.[modelId];
+  )?.[modelId === "video-upscale" ? "upscale" : modelId];
   const configured = !!(
     endpoint &&
     settings.runpod?.apiKey &&
@@ -75,6 +79,14 @@ export async function listModels() {
     supportedModels.map(async (modelId) => {
       const m = getModelById(modelId)!;
       const config = await modelConfiguration(modelId);
+      if (modelId === "upscale" || modelId === "video-upscale") return {
+        id: modelId, name: m.name, modes: modes(modelId), configured: config.configured,
+        ...modelAvailability(modelId, config.configured, policy), health: null,
+        parameters: [], maxReferences: 1, maxLoras: 0,
+        upscale: { prepareTool: "engui_prepare_upscale", mediaType: modelId === "upscale" ? "image" : "video",
+          frameInterpolation: modelId === "video-upscale", scale: "endpoint_default", variants: 1,
+          maxSourceBytes: modelId === "upscale" ? 25 * 1024 * 1024 : 256 * 1024 * 1024 },
+      };
       return {
         id: modelId,
         name: m.name,
@@ -313,7 +325,7 @@ export async function listRecords(kind: string, args: any) {
     characterId: args.characterId || null,
     modelId: args.modelId || null,
     favoritesOnly: args.favoritesOnly || false,
-    ...(kind === "gallery" ? { bucket: args.bucket || null, status: args.status || "active" } : {}),
+    ...(kind === "gallery" ? { bucket: args.bucket || null, status: args.status || "active", mediaType: args.mediaType || "image" } : {}),
   };
   const cursor = pageCursor(args.cursor, filter);
   const after = cursor ? { id: { gt: cursor } } : {};
@@ -337,7 +349,7 @@ export async function listRecords(kind: string, args: any) {
       await prisma.galleryAsset.findMany({
         where: {
           ...after,
-          type: "image",
+          type: args.mediaType || "image",
           trashed: args.status === "trash",
           ...(args.bucket ? { bucket: args.bucket } : {}),
           ...(args.favoritesOnly ? { favorited: true } : {}),
@@ -354,7 +366,7 @@ export async function listRecords(kind: string, args: any) {
         orderBy: { id: "asc" },
         take: args.limit + 1,
       })
-    ).map((a) => ({ id: a.id, ...galleryState(a) }));
+    ).map((a) => ({ id: a.id, mediaType: a.type, ...galleryState(a) }));
   if (kind === "outfits") {
     if (args.characterId) await characterSnapshot(args.characterId);
     rows = await prisma.outfit.findMany({

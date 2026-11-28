@@ -1,3 +1,4 @@
+import { validateUpscalePlan } from "./upscale";
 import { assertModelAllowed } from "./operator-policy";
 import { randomInt } from "node:crypto";
 import { prisma } from "@/lib/prisma";
@@ -170,6 +171,7 @@ export async function validatePlan(p: any, checkExpiry = true) {
     fail("PLAN_EXPIRED", "Prepare a new plan before generating.");
   if (digest(p.snapshot) !== p.digest)
     fail("PLAN_STALE", "Plan integrity check failed.");
+  if (p.snapshot.operation === "upscale") return validateUpscalePlan(p.snapshot);
   if (!Array.isArray(p.snapshot.characterReferences) &&
       p.snapshot.variants.some((v: any) => v.prompt.includes("{character:")))
     fail("PLAN_STALE", "This legacy plan contains unresolved character tags. Prepare a new plan; old plans are never rewritten.");

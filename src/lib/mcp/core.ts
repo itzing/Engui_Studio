@@ -56,6 +56,8 @@ export const mediaRef = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("job_output"), jobId: id, outputId: id }).strict(),
 ]);
 export type MediaRef = z.infer<typeof mediaRef>;
+export const upscaleInput = z.object({ source: mediaRef, frameInterpolation: z.boolean().default(false), requestKey }).strict();
+export type UpscaleInput = z.infer<typeof upscaleInput>;
 // Internal bridge only; deliberately absent from public MCP input schemas.
 export type InternalMediaRef = MediaRef | { kind: "dataset_upload"; uploadId: string };
 export const maskInput = z.discriminatedUnion("kind", [
@@ -171,7 +173,7 @@ export const inputSchemas = {
     })
     .strict(),
   engui_search_gallery: z
-    .object({ ...page, favoritesOnly: z.boolean().default(false), bucket: z.enum(["common", "draft", "upscale"]).optional(), status: z.enum(["active", "trash"]).default("active") })
+    .object({ ...page, mediaType: z.enum(["image", "video"]).default("image"), favoritesOnly: z.boolean().default(false), bucket: z.enum(["common", "draft", "upscale"]).optional(), status: z.enum(["active", "trash"]).default("active") })
     .strict(),
   engui_get_gallery_asset: z.object({ assetId: id }).strict(),
   engui_delete_gallery_asset: z.object({ assetId: id, expectedRevision: z.string().regex(/^[a-f0-9]{64}$/), requestKey }).strict(),
@@ -187,6 +189,7 @@ export const inputSchemas = {
   engui_create_upload: uploadInput,
   engui_get_upload: z.object({ uploadId: requestKey }).strict(),
   engui_prepare_generation: draftSchema,
+  engui_prepare_upscale: upscaleInput,
   engui_get_plan: z.object({ planId: id }).strict(),
   engui_start_generation: z
     .object({
@@ -221,7 +224,7 @@ export const inputSchemas = {
 };
 export type ToolName = keyof typeof inputSchemas;
 export function scopeFor(name: ToolName): string {
-  return name === "engui_create_upload" || name === "engui_prepare_generation" ||
+  return name === "engui_create_upload" || name === "engui_prepare_upscale" || name === "engui_prepare_generation" ||
     name === "engui_start_generation"
     ? "generate"
     : name === "engui_cancel_batch" || name === "engui_delete_job" || name === "engui_delete_jobs"
@@ -298,6 +301,7 @@ export async function receipt<T>(
 export async function rateLimit(auth: Authority, name: ToolName) {
   const bucket = name === "engui_create_upload" ? "uploads" : [
     "engui_prepare_generation",
+    "engui_prepare_upscale",
     "engui_start_generation",
   ].includes(name)
     ? "generation"

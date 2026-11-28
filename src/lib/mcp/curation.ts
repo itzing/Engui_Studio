@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { maybeAutoSaveUpscaleResult } from "@/lib/upscaleAutoSave";
 import path from "node:path";
 import { prisma } from "@/lib/prisma";
 import { requireWorkspaceId } from "@/lib/workspaces/context";
@@ -89,6 +90,15 @@ export async function saveOutput(auth: Authority, args: { source: MediaRef; buck
 }
 export async function preserveVariant(variant: any) {
   if (variant.assetId) return;
+  const job = await prisma.job.findFirst({ where: { id: variant.jobId, workspaceId: requireWorkspaceId() } });
+  if (job && ["upscale", "video-upscale"].includes(job.modelId) && parse(job.options).mcpProvenance?.snapshot?.operation === "upscale") {
+    const asset = await maybeAutoSaveUpscaleResult(job);
+    if (!asset) fail("MEDIA_UNAVAILABLE", "Upscale result is not yet available.");
+    await prisma.mcpGenerationVariant.update({ where: { id: variant.id }, data: {
+      assetId: asset.id, preservationState: asset.trashed ? "trashed" : "saved",
+    } });
+    return;
+  }
   const source: MediaRef = {
     kind: "job_output",
     jobId: variant.jobId,
@@ -183,7 +193,7 @@ export async function recordReview(args: any) {
     const reviewSnapshot = snapshot.schemaVersion === 2 ? {
       ...snapshot, reviewCharacter: await characterSnapshot(args.characterId, undefined, undefined, tx),
     } : snapshot;
-    let current = await tx.characterConceptReference.findFirst({
+    const current = await tx.characterConceptReference.findFirst({
       where: { characterId: args.characterId },
     });
     if ((current?.revision || 0) !== args.expectedRevision)

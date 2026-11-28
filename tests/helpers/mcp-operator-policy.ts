@@ -11,7 +11,7 @@ export function installMcpTestPolicy() {
     previous = process.env.ENGUI_MCP_POLICY_PATH;
     directory = await fs.mkdtemp(path.join(os.tmpdir(), "engui-mcp-policy-test-"));
     const filename = path.join(directory, "policy.json");
-    await fs.writeFile(filename, JSON.stringify({ enabledModels: ["krea2-turbo", "z-image", "qwen-image-edit", "qwen-image-edit-maskflow"], workspacePreferences: {} }));
+    await fs.writeFile(filename, JSON.stringify({ enabledModels: ["krea2-turbo", "z-image", "qwen-image-edit", "qwen-image-edit-maskflow", "upscale", "video-upscale"], workspacePreferences: {} }));
     process.env.ENGUI_MCP_POLICY_PATH = filename;
   });
   afterAll(async () => {

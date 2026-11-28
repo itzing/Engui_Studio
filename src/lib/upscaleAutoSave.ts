@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { createGalleryMembership } from '@/lib/gallery/saveOutput';
 import path from 'path';
 import { promises as fs } from 'fs';
 import { prisma } from '@/lib/prisma';
@@ -37,15 +38,16 @@ export async function maybeAutoSaveUpscaleResult(job: any) {
   if (job.status !== 'completed') return null;
   if (job.modelId !== 'upscale' && job.modelId !== 'video-upscale') return null;
 
+  const options = parseJobOptions(job.options);
+  const isMcpUpscale = (options.mcpProvenance as any)?.snapshot?.operation === 'upscale';
   const existing = await prisma.galleryAsset.findFirst({
     where: {
       workspaceId: job.workspaceId,
       sourceJobId: job.id,
       sourceOutputId: 'output-1',
-      bucket: 'upscale',
-      trashed: false,
+      ...(isMcpUpscale ? {} : { bucket: 'upscale', trashed: false }),
     },
-    select: { id: true },
+    orderBy: { addedToGalleryAt: "asc" },
   });
 
   if (existing) return existing;
@@ -53,8 +55,7 @@ export async function maybeAutoSaveUpscaleResult(job: any) {
   const bytes = await readBytesForUrl(job.resultUrl);
   const contentHash = crypto.createHash('sha256').update(bytes).digest('hex');
 
-  const asset = await prisma.galleryAsset.create({
-    data: {
+  const data = {
       workspaceId: job.workspaceId,
       type: job.type === 'video' ? 'video' : 'image',
       bucket: 'upscale',
@@ -75,8 +76,11 @@ export async function maybeAutoSaveUpscaleResult(job: any) {
       autoTags: JSON.stringify([]),
       derivativeStatus: 'pending',
       enrichmentStatus: 'pending',
-    },
-  });
+  };
+  // MCP retries and supervisor finalization may race; retain one membership, including Trash.
+  const asset = isMcpUpscale
+    ? (await createGalleryMembership({ ...data, membershipKey: `job:${job.id}:output-1` }, prisma, { respectTrash: true })).asset
+    : await prisma.galleryAsset.create({ data });
 
   queueGalleryDerivatives(asset.id);
   queueGalleryEnrichment(asset.id);
