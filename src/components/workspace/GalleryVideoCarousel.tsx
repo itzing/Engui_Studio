@@ -37,6 +37,7 @@ import {
   advanceGalleryMixedFlow,
   createGalleryMixedFlow,
   getGalleryMixedFlowSlotLayout,
+  getGalleryMixedFlowDelayTicks,
   type GalleryMixedFlowState,
 } from '@/lib/galleryMixedFlow';
 
@@ -745,7 +746,12 @@ export function GalleryVideoCarousel({
       } else if (currentIndex < history.length - 1) {
         mixedFlowHistoryIndexRef.current += 1;
       } else {
-        history.push(advanceGalleryMixedFlow(history[currentIndex], getActiveGalleryCarouselFlowProfile(flowSettingsRef.current)));
+        const current = history[currentIndex];
+        // Manual Next bypasses the wait; automatic rotation advances only due cells.
+        const elapsedTicks = reason === 'manual'
+          ? Math.max(...current.cells.map((cell) => cell.ticksUntilNext))
+          : getGalleryMixedFlowDelayTicks(current);
+        history.push(advanceGalleryMixedFlow(current, getActiveGalleryCarouselFlowProfile(flowSettingsRef.current), Math.random, elapsedTicks));
         // Bound history without retaining media elements or growing with playback time.
         if (history.length > 40) history.shift();
         mixedFlowHistoryIndexRef.current = history.length - 1;
@@ -1791,7 +1797,9 @@ export function GalleryVideoCarousel({
       : activeSlots[activeSlots.length - 1] || null;
     if (!latestSlot) return;
 
-    const delayMs = activeFlowProfile.slotActivationSeconds * 1000;
+    const mixedState = isMixedFlow() ? mixedFlowHistoryRef.current[mixedFlowHistoryIndexRef.current] : null;
+    const delayTicks = mixedState ? getGalleryMixedFlowDelayTicks(mixedState) : 1;
+    const delayMs = activeFlowProfile.slotActivationSeconds * 1000 * delayTicks;
 
     flowAdvanceTimeoutRef.current = window.setTimeout(() => {
       flowAdvanceTimeoutRef.current = null;
@@ -2540,7 +2548,7 @@ export function GalleryVideoCarousel({
                     ))}
                   </div>
                   {activeFlowProfile.layoutMode === 'mixed' ? (
-                    <p className="mt-2 text-xs text-white/45">Four cells: one landscape or three portraits each. Each cell picks its format after its cycles finish.</p>
+                    <p className="mt-2 text-xs text-white/45">Four cells: one landscape or three portraits each. Landscapes and new portrait groups hold for 4× Next slot; portraits then rotate left to right.</p>
                   ) : null}
                 </div>
               ) : null}

@@ -86,21 +86,24 @@ overwriting the desktop preference. No MCP, API, database or endpoint changes.
 Mixed keeps a fixed 2x2 outer grid in the Classic landscape cell order. Each cell
 independently chooses portrait or landscape at the start and after its block ends:
 
-- Landscape: one item fills the cell; a block is `landscapeCycles` activations.
-- Portrait: three equal-width, contained slots inside the cell; a block is
-  `3 * portraitCycles` activations. As in Classic, each new portrait block fills
-  progressively: first slot immediately, then the next slots at the configured interval.
-- A shared Next slot clock activates one slot in each cell. Cell orientation,
-  cycle count and slot cursor remain independent. Changing one cell's format
-  clears only that cell, not neighboring cells. If the same format is drawn again,
-  existing slots stay mounted while rotation continues.
+- Landscape: one item fills the cell and stays for `4 * Next slot` before each
+  replacement. A block is `landscapeCycles` such activations.
+- Portrait: at every block start (including a repeated portrait format), fill all
+  three equal-width contained slots immediately. Hold the trio for `4 * Next slot`,
+  then replace one slot per `Next slot`, starting left, then center, then right.
+  The initial fill does not consume the configured `3 * portraitCycles` replacements.
+  After those replacements, the next event starts a newly randomized block.
+- Cells own their remaining hold interval, orientation, cycle count and slot cursor.
+  A shared scheduler wakes for the earliest cell deadline and only changes due
+  cells. A portrait rotation does not shorten a neighboring landscape hold.
+  Switching/restarting a block clears only that cell, never its neighbors.
 - Format selection is random even in Order mode. Order/Random controls the item
   pools separately. Pools are shared across cells, use the existing filtered feed,
   exclude square/unknown items, and avoid visible duplicates whenever possible.
   If an orientation is absent, use the other; short pools reuse available items.
 - Pause stops rotation, not playback. Ended videos replay in place. Replaced video
   sources are released. Resizing preserves media instances and recalculates cell bounds.
-- Next advances all cells one tick. Previous restores the previous whole-grid
+- Manual Next bypasses the remaining wait and advances each cell once. Previous restores the previous whole-grid
   snapshot, including prior random choices; Next replays forward history before
   drawing new choices. History is bounded to 40 snapshots and cleared on feed reload.
 - Portraits retain full height with contain; landscapes use cover, as in Classic.
@@ -109,3 +112,12 @@ Owner performs manual visual/performance verification, including up to 12 videos
 Automated coverage verifies cell cycles, independent switches, de-duplication,
 short pools, geometry, persistence, navigation, pause/timer, source release and
 mobile opt-out alongside the existing Classic/TikTok/feed regression suites.
+
+
+### Timing refinement (ENGUI-627)
+
+Owner15178 accepted the layout and requested longer landscape dwell plus complete
+portrait groups at cycle start. With Next slot = 5s, landscapes change every 20s.
+A portrait block shows all three at t=0, replaces left at t=20s, center at t=25s,
+right at t=30s, and (for one Portrait cycle) starts its next randomized block at
+t=35s. Classic timings remain unchanged.

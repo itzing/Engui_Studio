@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { advanceGalleryMixedFlow, createGalleryMixedFlow, getGalleryMixedFlowSlotLayout } from '@/lib/galleryMixedFlow';
+import { advanceGalleryMixedFlow, createGalleryMixedFlow, getGalleryMixedFlowDelayTicks, getGalleryMixedFlowSlotLayout } from '@/lib/galleryMixedFlow';
 import type { GalleryFlowOrientation } from '@/lib/galleryVideoCarousel';
 
 const options = { orderMode: 'order' as const, portraitCycles: 1, landscapeCycles: 1 };
@@ -10,42 +10,79 @@ const items = (portrait: number, landscape: number) => [
 const orientationOf = (item: { orientation: GalleryFlowOrientation }) => item.orientation;
 
 describe('mixed gallery Flow', () => {
-  it('randomizes formats independently of asset ordering and retains other cells when one switches', () => {
+  it('fills whole portrait groups immediately and switches only due cells independently', () => {
     const random = vi.fn().mockReturnValue(0).mockReturnValueOnce(0).mockReturnValueOnce(0.9).mockReturnValueOnce(0).mockReturnValueOnce(0.9);
-    const initial = createGalleryMixedFlow(items(20, 8), orientationOf, options, random);
+    const initial = createGalleryMixedFlow(items(30, 8), orientationOf, options, random);
     expect(initial.cells.map((cell) => cell.orientation)).toEqual(['portrait', 'landscape', 'portrait', 'landscape']);
-    expect(initial.cells.map((cell) => cell.slots[0].entry.id)).toEqual(['p0', 'l0', 'p1', 'l1']);
-    const next = advanceGalleryMixedFlow(initial, options, random);
+    expect(initial.cells.map((cell) => cell.slots.length)).toEqual([3, 1, 3, 1]);
+    expect(initial.cells[0].slots.map((slot) => slot.entry.id)).toEqual(['p0', 'p1', 'p2']);
+    expect(getGalleryMixedFlowDelayTicks(initial)).toBe(4);
+    const waiting = advanceGalleryMixedFlow(initial, options, random, 3);
+    expect(waiting.serial).toBe(initial.serial);
+    expect(getGalleryMixedFlowDelayTicks(waiting)).toBe(1);
+    const next = advanceGalleryMixedFlow(waiting, options, random);
     expect(next.cells.map((cell) => cell.orientation)).toEqual(['portrait', 'portrait', 'portrait', 'portrait']);
-    expect(next.cells[0].slots[0]).toBe(initial.cells[0].slots[0]);
-    expect(next.cells[2].slots[0]).toBe(initial.cells[2].slots[0]);
-    expect(next.cells[0].slots).toHaveLength(2);
-    expect(next.cells[1].slots).toHaveLength(1);
-    expect(initial.cells[0].slots).toHaveLength(1); // History remains immutable.
+    expect(next.cells[0].slots[1]).toBe(initial.cells[0].slots[1]);
+    expect(next.cells[0].slots[2]).toBe(initial.cells[0].slots[2]);
+    expect(next.cells[0].slots[0]).not.toBe(initial.cells[0].slots[0]);
+    expect(next.cells[1].slots).toHaveLength(3);
+    expect(next.cells[1].ticksUntilNext).toBe(4);
+    const later = advanceGalleryMixedFlow(next, options, random);
+    expect(later.cells[1].slots).toEqual(next.cells[1].slots);
+    expect(later.cells[1].ticksUntilNext).toBe(3);
+    expect(initial.cells[0].activations).toBe(0); // History remains immutable.
   });
 
-  it('uses three portrait activations per cycle, but only one landscape activation', () => {
+  it('does not consume the portrait rotation budget with the initial fill', () => {
     const random = vi.fn(() => 0);
-    let state = createGalleryMixedFlow(items(24, 8), orientationOf, { ...options, portraitCycles: 2 }, random);
+    let state = createGalleryMixedFlow(items(30, 8), orientationOf, { ...options, portraitCycles: 2 }, random);
     expect(random).toHaveBeenCalledTimes(4);
-    for (let i = 1; i < 6; i += 1) state = advanceGalleryMixedFlow(state, { ...options, portraitCycles: 2 }, random);
+    for (let i = 0; i < 6; i += 1) state = advanceGalleryMixedFlow(state, { ...options, portraitCycles: 2 }, random);
     expect(random).toHaveBeenCalledTimes(4);
     expect(state.cells.every((cell) => cell.activations === 6 && cell.slots.length === 3)).toBe(true);
     random.mockReturnValue(0.9);
     state = advanceGalleryMixedFlow(state, { ...options, portraitCycles: 2 }, random);
     expect(random).toHaveBeenCalledTimes(8);
     expect(state.cells.every((cell) => cell.orientation === 'landscape' && cell.slots.length === 1)).toBe(true);
+    expect(getGalleryMixedFlowDelayTicks(state)).toBe(4);
     advanceGalleryMixedFlow(state, options, random);
     expect(random).toHaveBeenCalledTimes(12);
   });
 
-  it('keeps full portrait cells and rotates one slot when the same format is chosen again', () => {
+  it('holds every landscape item for four intervals throughout a multi-cycle block', () => {
+    const settings = { ...options, landscapeCycles: 3 };
+    const random = vi.fn(() => 0.9);
+    let state = createGalleryMixedFlow(items(30, 12), orientationOf, settings, random);
+    expect(state.cells[0].activations).toBe(1);
+    for (let cycle = 2; cycle <= 3; cycle += 1) {
+      const old = state;
+      state = advanceGalleryMixedFlow(state, settings, random, 3);
+      expect(state.serial).toBe(old.serial);
+      state = advanceGalleryMixedFlow(state, settings, random, 1);
+      expect(state.cells[0].activations).toBe(cycle);
+      expect(getGalleryMixedFlowDelayTicks(state)).toBe(4);
+    }
+    expect(random).toHaveBeenCalledTimes(4);
+    advanceGalleryMixedFlow(state, settings, random);
+    expect(random).toHaveBeenCalledTimes(8);
+  });
+
+  it('rotates left-center-right after the initial hold and starts the next portrait block with a fresh trio', () => {
     let state = createGalleryMixedFlow(items(30, 0), orientationOf, options);
-    state = advanceGalleryMixedFlow(advanceGalleryMixedFlow(state, options), options);
-    const next = advanceGalleryMixedFlow(state, options);
-    expect(next.cells[0].slots[0].entry).not.toEqual(state.cells[0].slots[0].entry);
-    expect(next.cells[0].slots[1]).toBe(state.cells[0].slots[1]);
-    expect(next.cells[0].slots[2]).toBe(state.cells[0].slots[2]);
+    for (let index = 0; index < 3; index += 1) {
+      const previous = state;
+      state = advanceGalleryMixedFlow(state, options);
+      for (let slot = 0; slot < 3; slot += 1) {
+        if (slot === index) expect(state.cells[0].slots[slot].serial).not.toBe(previous.cells[0].slots[slot].serial);
+        else expect(state.cells[0].slots[slot]).toBe(previous.cells[0].slots[slot]);
+      }
+      expect(getGalleryMixedFlowDelayTicks(state)).toBe(1);
+    }
+    state = advanceGalleryMixedFlow(state, options);
+    expect(state.cells[0].activations).toBe(0);
+    expect(state.cells[0].nextSlot).toBe(0);
+    expect(state.cells[0].slots).toHaveLength(3);
+    expect(getGalleryMixedFlowDelayTicks(state)).toBe(4);
   });
 
   it.each(['order', 'random'] as const)('avoids visible duplicates across repeated %s wraps when enough items exist', (orderMode) => {
