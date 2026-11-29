@@ -43,8 +43,16 @@ export function applyVideoPresetParameterValues(input: {
   currentParameterValues: unknown;
 }): Record<string, unknown> {
   const nextParameterValues = sanitizeVideoPresetParameterValues(input.presetParameterValues);
-  if (isRecord(input.currentParameterValues) && isRecord(input.currentParameterValues.sourceImageGenerationSnapshot)) {
-    nextParameterValues.sourceImageGenerationSnapshot = input.currentParameterValues.sourceImageGenerationSnapshot;
+  const currentParameterValues = isRecord(input.currentParameterValues) ? input.currentParameterValues : {};
+  // Dimensions belong to the current shot; absent values keep the model defaults.
+  for (const dimension of ['width', 'height']) {
+    delete nextParameterValues[dimension];
+    if (Object.prototype.hasOwnProperty.call(currentParameterValues, dimension)) {
+      nextParameterValues[dimension] = currentParameterValues[dimension];
+    }
+  }
+  if (isRecord(currentParameterValues.sourceImageGenerationSnapshot)) {
+    nextParameterValues.sourceImageGenerationSnapshot = currentParameterValues.sourceImageGenerationSnapshot;
   }
   return nextParameterValues;
 }

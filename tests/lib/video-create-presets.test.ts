@@ -136,6 +136,13 @@ describe('video create presets', () => {
     });
   });
 
+  it('does not import preset dimensions when the current form uses model defaults', () => {
+    expect(applyVideoPresetParameterValues({
+      presetParameterValues: { width: 1280, height: 720, length: 121 },
+      currentParameterValues: {},
+    })).toEqual({ length: 121 });
+  });
+
   it('upserts and deletes presets in local storage', () => {
     const first = makePreset('first', 100);
     const second = makePreset('second', 200);

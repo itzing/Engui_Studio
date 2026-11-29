@@ -330,7 +330,12 @@ describe('VideoGenerationForm WAN22 LoRA weight persistence', () => {
     });
   });
 
-  it('restores the WAN22 random seed setting from a video preset', async () => {
+  it.each([false, true])('preserves current dimensions while applying a video preset (phone: %s)', async (isPhone) => {
+    vi.mocked(window.matchMedia).mockReturnValue({
+      matches: isPhone,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList);
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/api/lora?workspaceId=ws-1')) {
@@ -349,7 +354,7 @@ describe('VideoGenerationForm WAN22 LoRA weight persistence', () => {
             prompt: 'camera {push|pull}',
             showAdvanced: false,
             randomizeSeed: true,
-            parameterValues: { length: 81 },
+            parameterValues: { length: 121, width: 1280, height: 720 },
             createdAt: 100,
             updatedAt: 200,
           }],
@@ -359,16 +364,26 @@ describe('VideoGenerationForm WAN22 LoRA weight persistence', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    render(React.createElement(VideoGenerationForm));
+    const { container } = render(React.createElement(VideoGenerationForm));
 
     const randomSeedCheckbox = await screen.findByLabelText('Random seed') as HTMLInputElement;
     expect(randomSeedCheckbox.checked).toBe(false);
+
+    const widthInput = container.querySelector('input[name="width"]') as HTMLInputElement;
+    const heightInput = container.querySelector('input[name="height"]') as HTMLInputElement;
+    fireEvent.change(widthInput, { target: { value: '576' } });
+    fireEvent.change(heightInput, { target: { value: '1024' } });
 
     fireEvent.click(screen.getByLabelText('Select img2vid preset'));
     fireEvent.click(await screen.findByText('Random variants'));
 
     await waitFor(() => {
       expect((screen.getByLabelText('Random seed') as HTMLInputElement).checked).toBe(true);
+      expect(widthInput.value).toBe('576');
+      expect(heightInput.value).toBe('1024');
+      expect((screen.getByTestId('video-create-prompt-textarea') as HTMLTextAreaElement).value).toBe('camera {push|pull}');
+      const stored = JSON.parse(workspaceStorage()!.getItem(CREATE_DRAFT_STATE_STORAGE_KEY) || '{}');
+      expect(stored.workflows.video.drafts.wan22.draft.parameterValues).toMatchObject({ width: 576, height: 1024, length: 121 });
     });
   });
 
