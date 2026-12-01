@@ -45,6 +45,7 @@ import {
     type VideoCreatePreset,
 } from '@/lib/create/videoPresets';
 import { normalizePromptWildcardSelections, type PromptWildcardSelectionMap } from '@/lib/prompt-wildcards/selections';
+import { getVideoSourceOrientationError, readSourceMediaDimensions, type SourceMediaKind } from '@/lib/create/videoSourceOrientation';
 
 type GalleryReferenceAsset = {
     id: string;
@@ -1520,10 +1521,12 @@ export default function VideoGenerationForm() {
     };
 
     const [isGenerating, setIsGenerating] = useState(false);
+    const videoSubmitInFlightRef = useRef(false);
     const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (videoSubmitInFlightRef.current || isLoadingMedia) return;
         setMessage(null);
 
         if (!prompt && !imageFile) return;
@@ -1534,6 +1537,7 @@ export default function VideoGenerationForm() {
             return;
         }
 
+        videoSubmitInFlightRef.current = true;
         setIsGenerating(true);
 
         try {
@@ -1604,6 +1608,28 @@ export default function VideoGenerationForm() {
                 if (dimInput) formData.append('dimensions', dimInput.value);
             }
             // Duration logic can be added here
+
+            // Validate the actual files and dimensions captured for this submission.
+            // Upload, Gallery, drag/drop and Reuse all converge on these files.
+            if (widthParameter && heightParameter) {
+                const sources: { file: File; kind: SourceMediaKind }[] = [];
+                if (imageFile && isInputVisible(currentModel, 'image', parameterValues)) sources.push({ file: imageFile, kind: 'image' });
+                if (videoFile && isInputVisible(currentModel, 'video', parameterValues)) sources.push({ file: videoFile, kind: 'video' });
+                const outputDimensions = { width: Number(formData.get('width')), height: Number(formData.get('height')) };
+                for (const source of sources) {
+                    try {
+                        const sourceDimensions = await readSourceMediaDimensions(source.file, source.kind);
+                        const orientationError = getVideoSourceOrientationError(sourceDimensions, outputDimensions, source.kind);
+                        if (orientationError) {
+                            setMessage({ type: 'error', text: orientationError });
+                            return;
+                        }
+                    } catch {
+                        setMessage({ type: 'error', text: `Could not read the source ${source.kind} dimensions. Reload the source and try again.` });
+                        return;
+                    }
+                }
+            }
 
             // Construct Headers from Settings
             const headers: Record<string, string> = {};
@@ -1678,6 +1704,7 @@ export default function VideoGenerationForm() {
             console.error('Error submitting form:', error);
             setMessage({ type: 'error', text: t('common.error.generationError') });
         } finally {
+            videoSubmitInFlightRef.current = false;
             setIsGenerating(false);
         }
     };
@@ -2480,7 +2507,7 @@ export default function VideoGenerationForm() {
 
                 <div className="pt-2">
                     {message && (
-                        <div className={`p-3 rounded-md text-sm mb-2 ${message.type === 'success' ? 'bg-green-500/10 text-green-500' : 'bg-red-500/10 text-red-500'}`}>
+                        <div role={message.type === 'error' ? 'alert' : 'status'} className={`p-3 rounded-md text-sm mb-2 ${message.type === 'success' ? 'bg-green-500/10 text-green-500' : 'bg-red-500/10 text-red-500'}`}>
                             {message.text}
                         </div>
                     )}

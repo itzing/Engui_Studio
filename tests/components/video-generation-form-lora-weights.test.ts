@@ -13,8 +13,14 @@ const { mockAddJob, mockSetSelectedModel, mockVirtualRows } = vi.hoisted(() => (
   mockVirtualRows: vi.fn(),
 }));
 
-const { mockLoadFileFromPath } = vi.hoisted(() => ({
+const { mockLoadFileFromPath, mockReadSourceMediaDimensions } = vi.hoisted(() => ({
   mockLoadFileFromPath: vi.fn(),
+  mockReadSourceMediaDimensions: vi.fn(),
+}));
+
+vi.mock('@/lib/create/videoSourceOrientation', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/create/videoSourceOrientation')>(),
+  readSourceMediaDimensions: mockReadSourceMediaDimensions,
 }));
 
 vi.mock('@/lib/context/StudioContext', () => ({
@@ -111,6 +117,7 @@ describe('VideoGenerationForm WAN22 LoRA weight persistence', () => {
     vi.unstubAllGlobals();
     vi.clearAllMocks();
     mockLoadFileFromPath.mockResolvedValue(null);
+    mockReadSourceMediaDimensions.mockReset().mockResolvedValue({ width: 1280, height: 720 });
     window.localStorage.clear();
     chooseBrowserWorkspace('ws-1');
     Object.defineProperty(window, 'matchMedia', {
@@ -141,6 +148,97 @@ describe('VideoGenerationForm WAN22 LoRA weight persistence', () => {
       throw new Error(`Unexpected fetch: ${url}`);
     }));
     mockVirtualRows.mockReturnValue([{ index: 0, key: 'row-0', start: 0, size: 116 }]);
+  });
+
+  it.each([false, true])('blocks orientation mismatch before dispatch and allows corrected dimensions (phone: %s)', async (isPhone) => {
+    vi.mocked(window.matchMedia).mockReturnValue({ matches: isPhone, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList);
+    mockReadSourceMediaDimensions.mockResolvedValue({ width: 720, height: 1280 });
+    const originalFetch = globalThis.fetch;
+    const generate = vi.fn<(body: FormData) => Promise<Response>>(() => jsonResponse({ success: true, jobId: 'orientation-job', seed: 42 }));
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => String(input) === '/api/generate' ? generate(init?.body as FormData) : originalFetch(input, init)));
+    const { container } = render(React.createElement(VideoGenerationForm));
+    await screen.findByTestId('video-create-prompt-textarea');
+    const image = new File(['image'], 'portrait.jpg', { type: 'image/jpeg' });
+    fireEvent.change(screen.getByLabelText('Upload reference image'), { target: { files: [image] } });
+    fireEvent.change(container.querySelector('input[name="width"]')!, { target: { value: '1280' } });
+    fireEvent.change(container.querySelector('input[name="height"]')!, { target: { value: '720' } });
+    fireEvent.submit(screen.getByRole('form'));
+    expect((await screen.findByRole('alert')).textContent).toContain('Source image is portrait (720 × 1280), but video settings are landscape (1280 × 720)');
+    expect(generate).not.toHaveBeenCalled();
+    expect(mockAddJob).not.toHaveBeenCalled();
+    expect(mockReadSourceMediaDimensions).toHaveBeenCalledWith(image, 'image');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Swap width and height' }));
+    fireEvent.submit(screen.getByRole('form'));
+    await waitFor(() => expect(mockAddJob).toHaveBeenCalledTimes(1));
+    const submitted = generate.mock.calls[0][0];
+    expect(submitted.get('width')).toBe('720');
+    expect(submitted.get('height')).toBe('1280');
+  });
+
+  it('waits for source metadata, suppresses duplicate submits and allows a different landscape aspect ratio', async () => {
+    let resolveDimensions!: (value: { width: number; height: number }) => void;
+    mockReadSourceMediaDimensions.mockImplementation(() => new Promise(resolve => { resolveDimensions = resolve; }));
+    const originalFetch = globalThis.fetch;
+    const generate = vi.fn(() => jsonResponse({ success: true, jobId: 'landscape-job' }));
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => String(input) === '/api/generate' ? generate() : originalFetch(input, init)));
+    render(React.createElement(VideoGenerationForm));
+    await screen.findByTestId('video-create-prompt-textarea');
+    fireEvent.change(screen.getByLabelText('Upload reference image'), { target: { files: [new File(['image'], 'source.png', { type: 'image/png' })] } });
+    fireEvent.submit(screen.getByRole('form'));
+    fireEvent.submit(screen.getByRole('form'));
+    expect(generate).not.toHaveBeenCalled();
+    expect(mockReadSourceMediaDimensions).toHaveBeenCalledTimes(1);
+    resolveDimensions({ width: 1920, height: 1080 });
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+    expect(mockAddJob).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks submission when source dimensions cannot be decoded', async () => {
+    mockReadSourceMediaDimensions.mockRejectedValue(new Error('Could not read the source image dimensions. Reload the source and try again.'));
+    render(React.createElement(VideoGenerationForm));
+    await screen.findByTestId('video-create-prompt-textarea');
+    fireEvent.change(screen.getByLabelText('Upload reference image'), { target: { files: [new File(['bad'], 'broken.png', { type: 'image/png' })] } });
+    fireEvent.submit(screen.getByRole('form'));
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not read the source image dimensions');
+    expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => String(input) === '/api/generate')).toBe(false);
+    expect(mockAddJob).not.toHaveBeenCalled();
+  });
+
+  it('checks a restored source file and rechecks its replacement instead of stale preview metadata', async () => {
+    const restored = new File(['portrait'], 'restored.png', { type: 'image/png' });
+    const replacement = new File(['landscape'], 'restored.png', { type: 'image/png' });
+    mockLoadFileFromPath.mockResolvedValue(restored);
+    mockReadSourceMediaDimensions.mockImplementation(async (file: File) => file === restored ? { width: 720, height: 1280 } : { width: 1280, height: 720 });
+    saveWorkflowDraft('video', 'wan22', { prompt: 'animate', parameterValues: { width: 1280, height: 720 }, imagePreviewUrl: '/restored.png' });
+    const originalFetch = globalThis.fetch;
+    const generate = vi.fn(() => jsonResponse({ success: true, jobId: 'replacement-job' }));
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => String(input) === '/api/generate' ? generate() : originalFetch(input, init)));
+    render(React.createElement(VideoGenerationForm));
+    await screen.findByAltText('Reference');
+    fireEvent.submit(screen.getByRole('form'));
+    expect((await screen.findByRole('alert')).textContent).toContain('Source image is portrait');
+    expect(mockReadSourceMediaDimensions).toHaveBeenLastCalledWith(restored, 'image');
+    expect(generate).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Upload reference image'), { target: { files: [replacement] } });
+    fireEvent.submit(screen.getByRole('form'));
+    await waitFor(() => expect(generate).toHaveBeenCalledOnce());
+    expect(mockReadSourceMediaDimensions).toHaveBeenLastCalledWith(replacement, 'image');
+  });
+
+  it('blocks orientation mismatch for an active source video', async () => {
+    setWorkflowActiveModel('video', 'infinite-talk');
+    saveWorkflowDraft('video', 'infinite-talk', { prompt: 'animate', parameterValues: { input_type: 'video', width: 1280, height: 720 } });
+    mockReadSourceMediaDimensions.mockResolvedValue({ width: 720, height: 1280 });
+    const { container } = render(React.createElement(VideoGenerationForm));
+    await screen.findByTestId('video-create-prompt-textarea');
+    const video = new File(['video'], 'portrait.mp4', { type: 'video/mp4' });
+    fireEvent.change(container.querySelector('input[accept="video/*"]')!, { target: { files: [video] } });
+    fireEvent.submit(screen.getByRole('form'));
+    expect((await screen.findByRole('alert')).textContent).toContain('Source video is portrait');
+    expect(mockReadSourceMediaDimensions).toHaveBeenCalledWith(video, 'video');
+    expect(vi.mocked(globalThis.fetch).mock.calls.some(([input]) => String(input) === '/api/generate')).toBe(false);
+    expect(mockAddJob).not.toHaveBeenCalled();
   });
 
   it('saves edited WAN22 LoRA weights into the video draft and restores them after remount', async () => {
@@ -502,6 +600,7 @@ describe('VideoGenerationForm WAN22 LoRA weight persistence', () => {
 
     await waitFor(() => {
       expect(generateFormData?.get('modelId')).toBe('wan22-t2v');
+      expect(mockReadSourceMediaDimensions).not.toHaveBeenCalled();
       expect(generateFormData?.get('randomizeSeed')).toBe('true');
       expect(generateFormData?.get('prompt')).toBe('wide dolly shot {left|right}');
     });
