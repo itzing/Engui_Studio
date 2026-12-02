@@ -13,3 +13,6 @@ Preserve inputVideoPrompt/addPrompt in options and strip the stored prefix on Re
 
 ## Verification and release
 Targeted desktop/mobile component tests, backend composition/reuse tests, MCP protocol and encrypted provider-dispatch integration on an isolated database. No real inference. Build in staging, retain previous build, wait for safe idle window and restart. Restore previous build/policy if smoke fails.
+
+## Released
+Deployed 2026-12-02 from `368e65f`; 116 UI/backend/reuse tests plus 96 MCP integration tests passed. Live discovery confirms WAN22 and addPrompt. No paid inference used for verification. Readbacks and rollback artifacts: `/home/engui/engui-runs/engui-633-20261202`.

@@ -1,7 +1,7 @@
 ---
 id: ENGUI-633
 title: Add source-image prompt prefix to Create Video and MCP
-status: In Progress
+status: Done
 assignee: [OpenClaw]
 created_date: '2026-12-02'
 labels: [create-video, desktop, mobile, mcp]
@@ -13,7 +13,7 @@ MCP currently has no video generation adapter. Add bounded WAN22 image-to-video 
 - [x] Checkbox works across desktop/mobile, replacement/removal cannot reuse stale source metadata.
 - [x] Backend composes source literal text before resolved video prompt; options preserve base text for reuse.
 - [x] MCP discovery/schema/plan/dispatch/preservation verified with isolated fake provider.
-- [ ] Focused regression tests, lint/types, isolated production build, push and deploy.
+- [x] Focused regression tests, lint/types, isolated production build, push and deploy.
 ## Rollback
 Retain prior .next and operator policy backup. Revert scoped changes; no schema migration.
 
@@ -25,3 +25,9 @@ Retain prior .next and operator policy backup. Revert scoped changes; no schema 
 - Durable evidence: /home/engui/engui-runs/engui-633-20261202. No paid inference.
 
 - Final gates: 116 UI/backend/reuse tests and 96 MCP integration tests passed. No source TypeScript or lint errors.
+
+## Deployment
+- Source commit `368e65f` pushed to origin/main under owner identity.
+- Production build `qG-3NVrUi_VbI_d2Uqjlb` deployed; service active, desktop `/` and mobile `/m/create` HTTP 200. Changed Add prompt client asset served byte-for-byte from the deployed build.
+- Live MCP protocol smoke discovered `engui_prepare_video`, its addPrompt input, and wan22 available=true. Existing z-image owner-disabled state retained. Temporary smoke credential revoked; zero provider/generation calls.
+- Only wan22 appended to existing operator approvals. Previous build and original policy retained in run directory (`previous.next`, `operator-policy-before.json`). All restart guards were idle. No database migration or production media edits.
