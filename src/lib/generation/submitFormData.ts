@@ -29,6 +29,7 @@ import { ensureStudioSessionMaterializationTaskForJob } from '@/lib/studio-sessi
 import { hasResolvedPromptVariants, resolvePromptVariants } from '@/lib/generation/promptVariants';
 import { expandPromptWildcards } from '@/lib/prompt-wildcards/server';
 import { normalizePromptWildcardSelections } from '@/lib/prompt-wildcards/selections';
+import { prependVideoSourcePrompt, sourceImagePromptText, MISSING_SOURCE_PROMPT } from '@/lib/create/videoPrompt';
 import { getSourceImagePromptVersions } from '@/lib/promptVersions';
 
 const prisma = workspacePrisma;
@@ -109,6 +110,7 @@ function createUploadToS3(userId: string, language: 'ko' | 'en' = 'ko') {
 
 // Internal-only hooks: never populated from public form fields.
 export type PreparedSubmission = {
+  video?: { addPrompt: boolean; inputVideoPrompt: string };
   upscale?: boolean;
   upscaleControls?: { wire: Record<string, unknown>; taskType: string };
   identityEdit?: IdentityControls;
@@ -206,6 +208,14 @@ async function submitOwnedGenerationFormData(formData: FormData, prepared?: Prep
         const { prompt: rawPrompt, sourceVibe } = vibeResolution;
         const sceneSnapshot = parseSceneSnapshot(formData.get('sceneSnapshot'));
         const sourceImageGenerationSnapshot = parseSourceImageGenerationSnapshot(formData.get('sourceImageGenerationSnapshot'));
+        const addPrompt = prepared?.video?.addPrompt ?? (formData.get('addPrompt') === 'true');
+        if (addPrompt && (!model.inputs.includes('image') || model.type !== 'video'
+            || !(formData.get('image') instanceof File) || !(formData.get('image') as File).size
+            || !sourceImagePromptText(sourceImageGenerationSnapshot))) {
+            return NextResponse.json({ success: false, error: MISSING_SOURCE_PROMPT }, { status: 400 });
+        }
+        const prefixSource = (text: string) => prependVideoSourcePrompt(text, sourceImageGenerationSnapshot, addPrompt && !prepared);
+
         const sourcePromptDocumentId = typeof formData.get('sourcePromptDocumentId') === 'string' ? (formData.get('sourcePromptDocumentId') as string).trim() : '';
         const sourcePromptDocumentTitle = typeof formData.get('sourcePromptDocumentTitle') === 'string' ? (formData.get('sourcePromptDocumentTitle') as string).trim() : '';
         const studioSessionContext = typeof formData.get('studioSessionContext') === 'string'
@@ -444,16 +454,18 @@ async function submitOwnedGenerationFormData(formData: FormData, prepared?: Prep
             parameters.seed = generateRandomSeed();
         }
 
-        const promptTemplate = rawPrompt || '';
+        const inputPromptTemplate = rawPrompt || '';
+        const promptTemplate = prefixSource(inputPromptTemplate);
         const submittedPromptWildcardSelections = parsePromptWildcardSelections(formData.get('promptWildcardSelections'));
         const createPrompt = !prepared && formData.get('enableCharacterReferences') === 'true' && ['image', 'video'].includes(model.type)
-            ? await renderCreatePrompt({ prompt: promptTemplate, workspaceId: resolvedWorkspaceId, seed: parameters.seed, selections: submittedPromptWildcardSelections })
+            ? await renderCreatePrompt({ prompt: inputPromptTemplate, workspaceId: resolvedWorkspaceId, seed: parameters.seed, selections: submittedPromptWildcardSelections })
             : null;
-        const wildcardExpansion = createPrompt || (prepared ? { prompt: prepared.prompt, replacements: [], selections: {} } : await expandPromptWildcards(promptTemplate, resolvedWorkspaceId, {
+        const wildcardExpansion = createPrompt || (prepared ? { prompt: prepared.prompt, replacements: [], selections: {} } : await expandPromptWildcards(inputPromptTemplate, resolvedWorkspaceId, {
             selections: submittedPromptWildcardSelections,
         }));
-        const expandedPromptTemplate = createPrompt ? createPrompt.expandedPromptTemplate : wildcardExpansion.prompt;
-        const prompt = createPrompt ? createPrompt.prompt : prepared ? prepared.prompt : resolvePromptVariants(expandedPromptTemplate, parameters.seed);
+        const expandedVideoTemplate = createPrompt ? createPrompt.expandedPromptTemplate : wildcardExpansion.prompt;
+        const expandedPromptTemplate = prefixSource(expandedVideoTemplate);
+        const prompt = prefixSource(createPrompt ? createPrompt.prompt : prepared ? prepared.prompt : resolvePromptVariants(expandedVideoTemplate, parameters.seed));
         const hasWildcardExpansion = expandedPromptTemplate !== promptTemplate;
         const promptVariantMetadata = hasResolvedPromptVariants(expandedPromptTemplate, prompt) || hasWildcardExpansion
             ? {
@@ -471,6 +483,8 @@ async function submitOwnedGenerationFormData(formData: FormData, prepared?: Prep
         });
         const videoPromptMetadata = model.type === 'video'
             ? {
+                addPrompt,
+                inputVideoPrompt: prepared?.video?.inputVideoPrompt ?? basePrompt,
                 videoPrompt: promptTemplate || undefined,
                 resolvedVideoPrompt: prompt || undefined,
                 sourceImagePrompt: sourceImagePromptVersions.originalPrompt || undefined,

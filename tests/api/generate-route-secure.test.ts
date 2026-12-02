@@ -192,6 +192,35 @@ describe('POST /api/generate secure RunPod flow', () => {
       .mockReturnValueOnce('attempt-1');
   });
 
+  it.each([false, true])('Add prompt prepends saved resolved source text only when checked (%s)', async addPrompt => {
+    mockGetSettings.mockResolvedValue({ settings: {
+      runpod: { apiKey: 'fixture', endpoints: { wan22: 'endpoint-1' }, fieldEncKeyB64: Buffer.alloc(32).toString('base64') },
+      s3: { endpointUrl: 'https://fixture.invalid', accessKeyId: 'fixture', secretAccessKey: 'fixture', bucketName: 'fixture' },
+    } });
+    const source = { prompt: 'Old {a|b} template', resolvedPrompt: 'Frozen {literal|source}' };
+    const form = new FormData();
+    form.set('modelId', 'wan22'); form.set('prompt', 'Camera moves'); form.set('addPrompt', String(addPrompt));
+    form.set('image', new File(['image'], 'source.png', { type: 'image/png' }));
+    form.set('sourceImageGenerationSnapshot', JSON.stringify(source));
+    const response = await POST(buildRequest(form) as any);
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    const expected = addPrompt ? 'Frozen {literal|source}\n\nCamera moves' : 'Camera moves';
+    expect(result.resolvedPrompt).toBe(expected);
+    expect(mockCreateStructuredEnvelope).toHaveBeenCalledWith(expect.any(Buffer), expect.any(Object), expect.objectContaining({ prompt: expected }));
+    const options = JSON.parse(mockPrisma.job.update.mock.calls[0][0].data.options);
+    expect(options).toMatchObject({ addPrompt, inputVideoPrompt: 'Camera moves', resolvedVideoPrompt: expected, sourceImageGenerationSnapshot: source });
+  });
+
+  it('rejects checked Add prompt without source metadata before creating a job', async () => {
+    const form = new FormData(); form.set('modelId', 'wan22'); form.set('prompt', 'Motion'); form.set('addPrompt', 'true');
+    form.set('image', new File(['image'], 'source.png', { type: 'image/png' }));
+    const response = await POST(buildRequest(form) as any);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain('source image has no saved prompt');
+    expect(mockPrisma.job.create).not.toHaveBeenCalled(); expect(mockSubmitJob).not.toHaveBeenCalled();
+  });
+
   it('rejects secure submit when the global key is missing', async () => {
     mockGetSettings.mockResolvedValue({
       settings: {

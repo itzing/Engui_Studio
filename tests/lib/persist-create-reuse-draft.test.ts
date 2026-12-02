@@ -470,6 +470,7 @@ describe('persistCreateReuseDraft', () => {
     expect(setWorkflowActiveModel).toHaveBeenCalledWith('video', 'wan22');
     expect(saveWorkflowDraft).toHaveBeenCalledWith('video', 'wan22', {
       prompt: 'existing video prompt',
+      addPrompt: false,
       showAdvanced: true,
       randomizeSeed: true,
       parameterValues: {

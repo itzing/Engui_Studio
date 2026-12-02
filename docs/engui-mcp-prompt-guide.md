@@ -1,5 +1,12 @@
 # Engui MCP prompt guide
 
+## WAN22 image-to-video (MCP 2.12)
+Use engui_prepare_video with an owned image source from Gallery or completed Job output and a video action prompt. One variant; no LoRA controls in this adapter. Defaults: 768x512, 80 frames, 16fps, steps4, cfg1, sigma_shift5, looped=false. Output orientation must match the source (portrait/landscape/square); choose width/height accordingly. Discover available=true for wan22; model approval remains owner-controlled.
+- addPrompt defaults false. Set true to prepend the saved **resolved** source image prompt (original fallback) before the video prompt with a blank line. Do not manually copy this prefix. Source text is historical and never rerolled or re-expanded.
+- Images without saved prompt metadata cannot use addPrompt: turn it off or choose a generated source. No vision/helper request is made.
+- Preparation freezes source bytes, prompt metadata, video prompt references and settings. Inspect snapshot.variants[0].prompt, then engui_start_generation, engui_get_batch, engui_cancel_batch as usual. Source changes invalidate the plan. Preparation has no inference cost; starting requires user authorization.
+- Completed videos are preserved as Gallery Drafts. Download originals with engui_download_artifact. Existing image-only curation/Character-reference tools remain image-only.
+
 ## Image and video upscale (MCP 2.11)
 Use engui_prepare_upscale, NOT engui_prepare_generation. Discover available=true for upscale (image) or video-upscale (video) via engui_list_models. The model's upscale.controls contains the versioned fields, types, ranges, defaults, per-media restrictions and constraints. UI calls are unchanged.
 1. Select an owned source returned by engui_search_gallery({mediaType:"image"}) or {mediaType:"video"}, or a completed Job output {kind:"job_output",jobId:"REAL_ID",outputId:"output-1"}. Never invent IDs, URLs or paths. Local images use engui_create_upload; video upload is UI-only. One result per plan.

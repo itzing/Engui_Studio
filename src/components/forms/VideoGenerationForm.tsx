@@ -45,6 +45,7 @@ import {
     type VideoCreatePreset,
 } from '@/lib/create/videoPresets';
 import { normalizePromptWildcardSelections, type PromptWildcardSelectionMap } from '@/lib/prompt-wildcards/selections';
+import { sourceImagePromptText, MISSING_SOURCE_PROMPT } from '@/lib/create/videoPrompt';
 import { getVideoSourceOrientationError, readSourceMediaDimensions, type SourceMediaKind } from '@/lib/create/videoSourceOrientation';
 
 type GalleryReferenceAsset = {
@@ -54,6 +55,7 @@ type GalleryReferenceAsset = {
     previewUrl?: string | null;
     thumbnailUrl?: string | null;
     prompt?: string | null;
+    resolvedPrompt?: string | null;
     modelId?: string | null;
     seed?: number | null;
     randomizeSeed?: boolean | string | number | null;
@@ -94,6 +96,7 @@ export default function VideoGenerationForm() {
     const { setSelectedModel, settings, addJob, activeWorkspaceId } = useStudio();
     const [videoSelectedModel, setVideoSelectedModel] = useState<string>('wan22');
     const [prompt, setPrompt] = useState('');
+    const [addPrompt, setAddPrompt] = useState(false);
     const [randomizeSeed, setRandomizeSeed] = useState(false);
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [videoFile, setVideoFile] = useState<File | null>(null);
@@ -151,6 +154,7 @@ export default function VideoGenerationForm() {
         modelId: string;
         draft: {
             prompt: string;
+            addPrompt: boolean;
             showAdvanced: boolean;
             randomizeSeed: boolean;
             parameterValues: Record<string, any>;
@@ -228,6 +232,7 @@ export default function VideoGenerationForm() {
         const modelId = videoSelectedModel || DEFAULT_VIDEO_MODEL;
         const draft = {
             prompt,
+            addPrompt,
             showAdvanced,
             randomizeSeed,
             parameterValues: getVideoParameterSnapshot(modelId, nextParameterValues),
@@ -373,6 +378,7 @@ export default function VideoGenerationForm() {
             try {
                 const draft = getWorkflowDraft<{
                     prompt?: string;
+                    addPrompt?: boolean;
                     showAdvanced?: boolean;
                     randomizeSeed?: boolean;
                     parameterValues?: Record<string, any>;
@@ -407,6 +413,7 @@ export default function VideoGenerationForm() {
                 }
 
                 setPrompt(typeof draft?.prompt === 'string' ? draft.prompt : '');
+                setAddPrompt(draft?.addPrompt === true);
                 setShowAdvanced(typeof draft?.showAdvanced === 'boolean' ? draft.showAdvanced : false);
                 setRandomizeSeed(draft?.randomizeSeed === true);
                 setSelectedPresetId(typeof draft?.selectedPresetId === 'string' ? draft.selectedPresetId : '');
@@ -437,6 +444,7 @@ export default function VideoGenerationForm() {
         const modelId = videoSelectedModel || DEFAULT_VIDEO_MODEL;
         const draft = {
             prompt,
+            addPrompt,
             showAdvanced,
             randomizeSeed,
             parameterValues: getVideoParameterSnapshot(modelId, parameterValues),
@@ -460,6 +468,7 @@ export default function VideoGenerationForm() {
         loraLow3Weight,
         loraLow4Weight,
         parameterValues,
+        addPrompt,
         prompt,
         randomizeSeed,
         selectedPresetId,
@@ -622,6 +631,7 @@ export default function VideoGenerationForm() {
             modelId: draftModelId,
             draft: {
                 prompt,
+                addPrompt,
                 showAdvanced,
                 randomizeSeed,
                 parameterValues: getVideoParameterSnapshot(draftModelId, parameterValues),
@@ -1093,10 +1103,17 @@ export default function VideoGenerationForm() {
         }
     }, [currentModel, showLoRADialog, activeWorkspaceId]);
 
+    const clearSourceImageSnapshot = () => setParameterValues(prev => {
+        const next = { ...prev };
+        delete next.sourceImageGenerationSnapshot;
+        return next;
+    });
+
     const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (file) {
             markVideoDraftUserEdit();
+            clearSourceImageSnapshot();
             setImageFile(file);
             setImagePreviewUrl(URL.createObjectURL(file));
             e.target.value = '';
@@ -1125,9 +1142,9 @@ export default function VideoGenerationForm() {
             setParameterValues(prev => ({
                 ...prev,
                 sourceImageGenerationSnapshot: {
-                    ...(prev.sourceImageGenerationSnapshot && typeof prev.sourceImageGenerationSnapshot === 'object' ? prev.sourceImageGenerationSnapshot : {}),
                     galleryAssetId: asset.id,
                     prompt: asset.prompt || undefined,
+                    resolvedPrompt: asset.resolvedPrompt || undefined,
                     modelId: asset.modelId || undefined,
                     seed: typeof asset.seed === 'number' && Number.isFinite(asset.seed) ? asset.seed : undefined,
                     randomizeSeed: asset.randomizeSeed === true || asset.randomizeSeed === 'true' || asset.randomizeSeed === 1 || asset.randomizeSeed === '1',
@@ -1177,6 +1194,8 @@ export default function VideoGenerationForm() {
     };
 
     const handleRemoveImage = () => {
+        markVideoDraftUserEdit();
+        clearSourceImageSnapshot();
         setImageFile(null);
         setImagePreviewUrl('');
         setFullscreenReferenceUrl(null);
@@ -1394,6 +1413,11 @@ export default function VideoGenerationForm() {
                     const file = new File([blob], `workspace-${mediaData.id}.png`, { type: 'image/png' });
 
                     markVideoDraftUserEdit();
+                    setParameterValues(prev => ({ ...prev, sourceImageGenerationSnapshot: {
+                        prompt: typeof mediaData.prompt === 'string' ? mediaData.prompt : undefined,
+                        resolvedPrompt: typeof mediaData.resolvedPrompt === 'string' ? mediaData.resolvedPrompt : undefined,
+                        imageInputPath: mediaData.url,
+                    } }));
                     setImageFile(file);
                     setImagePreviewUrl(mediaData.url);
                 }
@@ -1404,6 +1428,7 @@ export default function VideoGenerationForm() {
             const imageFile = files.find(f => f.type.startsWith('image/'));
             if (imageFile) {
                 markVideoDraftUserEdit();
+                clearSourceImageSnapshot();
                 setImageFile(imageFile);
                 setImagePreviewUrl(URL.createObjectURL(imageFile));
             }
@@ -1529,6 +1554,11 @@ export default function VideoGenerationForm() {
         if (videoSubmitInFlightRef.current || isLoadingMedia) return;
         setMessage(null);
 
+        const includeSourcePrompt = addPrompt && isInputVisible(currentModel, 'image', parameterValues);
+        if (includeSourcePrompt && (!imageFile || !sourceImagePromptText(parameterValues.sourceImageGenerationSnapshot))) {
+            setMessage({ type: 'error', text: MISSING_SOURCE_PROMPT });
+            return;
+        }
         if (!prompt && !imageFile) return;
 
         const loraWeightError = getWanLoraWeightSubmitError();
@@ -1545,6 +1575,7 @@ export default function VideoGenerationForm() {
             formData.append('userId', 'user-with-settings'); // TODO: Get actual user ID
             formData.append('modelId', currentModel.id);
             if (prompt) formData.append('prompt', prompt);
+            formData.append('addPrompt', includeSourcePrompt ? 'true' : 'false');
             formData.append('enableCharacterReferences', 'true');
             if (Object.keys(promptWildcardSelections).length > 0) {
                 formData.append('promptWildcardSelections', JSON.stringify(promptWildcardSelections));
@@ -1688,6 +1719,8 @@ export default function VideoGenerationForm() {
                     options: {
                         ...getVideoParameterSnapshot(currentModel.id, parameterValues),
                         ...(nextSeed !== null ? { seed: nextSeed } : {}),
+                        addPrompt: includeSourcePrompt,
+                        inputVideoPrompt: prompt,
                         videoPrompt: storedPrompt,
                         resolvedVideoPrompt: resolvedPrompt,
                         randomizeSeed,
@@ -2090,6 +2123,16 @@ export default function VideoGenerationForm() {
                         </div>
                         {isDesktopCreateSurface && (
                             <div className="text-[11px] text-muted-foreground">Focus the prompt to edit it in a larger window. Press Ctrl+Enter there to save.</div>
+                        )}
+                        {isInputVisible(currentModel, 'image', parameterValues) && (
+                            <label className="flex min-h-10 items-center gap-2 rounded-md border border-border px-3 text-xs">
+                                <input type="checkbox" aria-label="Add prompt" className="h-4 w-4 rounded border-border"
+                                    checked={addPrompt}
+                                    onChange={event => { markVideoDraftUserEdit(); setAddPrompt(event.target.checked); }}
+                                    disabled={isGenerating || isLoadingMedia || isPromptHelperLoading} />
+                                <span>Add prompt</span>
+                                <span className="text-muted-foreground">Prepend the source image prompt</span>
+                            </label>
                         )}
                         {isWanPromptHelperVisible && (
                             <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center gap-2">

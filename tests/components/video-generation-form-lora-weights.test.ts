@@ -89,7 +89,8 @@ vi.mock('@tanstack/react-virtual', () => ({
 }));
 
 import VideoGenerationForm from '@/components/forms/VideoGenerationForm';
-import { saveWorkflowDraft, setWorkflowActiveModel } from '@/lib/createDrafts';
+import { persistCreateReuseDraft } from '@/lib/create/persistCreateReuseDraft';
+import { getWorkflowDraft, saveWorkflowDraft, setWorkflowActiveModel } from '@/lib/createDrafts';
 import { getModelById } from '@/lib/models/modelConfig';
 
 function jsonResponse(body: unknown, ok = true, status = 200) {
@@ -148,6 +149,56 @@ describe('VideoGenerationForm WAN22 LoRA weight persistence', () => {
       throw new Error(`Unexpected fetch: ${url}`);
     }));
     mockVirtualRows.mockReturnValue([{ index: 0, key: 'row-0', start: 0, size: 116 }]);
+  });
+
+  it.each([false, true])('submits Add prompt separately without mutating text and restores its draft (phone: %s)', async isPhone => {
+    vi.mocked(window.matchMedia).mockReturnValue({ matches: isPhone, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList);
+    const source = { prompt: 'Source template', resolvedPrompt: 'Saved source photo', imageInputPath: '/source.png' };
+    setWorkflowActiveModel('video', 'wan22');
+    saveWorkflowDraft('video', 'wan22', { prompt: 'Camera moves', imagePreviewUrl: '/source.png', parameterValues: { sourceImageGenerationSnapshot: source } });
+    mockLoadFileFromPath.mockResolvedValue(new File(['image'], 'source.png', { type: 'image/png' }));
+    const originalFetch = globalThis.fetch;
+    const generate = vi.fn<(body: FormData) => Promise<Response>>(() => jsonResponse({ success: true, jobId: 'prefix-job', prompt: 'Saved source photo\n\nCamera moves', seed: 42 }));
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => String(input) === '/api/generate' ? generate(init?.body as FormData) : originalFetch(input, init)));
+    const view = render(React.createElement(VideoGenerationForm));
+    await waitFor(() => expect((screen.getByTestId('video-create-prompt-textarea') as HTMLTextAreaElement).value).toBe('Camera moves'));
+    const toggle = screen.getByRole('checkbox', { name: 'Add prompt' }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    fireEvent.click(toggle);
+    for (let i = 1; i <= 2; i++) {
+      fireEvent.submit(screen.getByRole('form'));
+      await waitFor(() => expect(generate).toHaveBeenCalledTimes(i));
+      await waitFor(() => expect(toggle.disabled).toBe(false));
+    }
+    expect(mockAddJob.mock.calls[0][0].options).toMatchObject({ addPrompt: true, inputVideoPrompt: 'Camera moves' });
+    for (const [body] of generate.mock.calls) {
+      expect(body.get('prompt')).toBe('Camera moves');
+      expect(body.get('addPrompt')).toBe('true');
+      expect(JSON.parse(body.get('sourceImageGenerationSnapshot') as string)).toEqual(source);
+    }
+    expect((screen.getByTestId('video-create-prompt-textarea') as HTMLTextAreaElement).value).toBe('Camera moves');
+    view.unmount();
+    render(React.createElement(VideoGenerationForm));
+    await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Add prompt' }) as HTMLInputElement).checked).toBe(true));
+    fireEvent.change(screen.getByLabelText('Upload reference image'), { target: { files: [new File(['other'], 'other.png', { type: 'image/png' })] } });
+    fireEvent.submit(screen.getByRole('form'));
+    expect((await screen.findByRole('alert')).textContent).toContain('source image has no saved prompt');
+    expect(generate).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Add prompt' }));
+    fireEvent.submit(screen.getByRole('form'));
+    await waitFor(() => expect(generate).toHaveBeenCalledTimes(3));
+    expect(generate.mock.calls[2][0].get('addPrompt')).toBe('false');
+    expect(generate.mock.calls[2][0].has('sourceImageGenerationSnapshot')).toBe(false);
+  });
+
+  it('reuse restores the editable video prompt and clears stale provenance for a new source', () => {
+    const options = { addPrompt: true, inputVideoPrompt: 'Camera moves', sourceImageGenerationSnapshot: { prompt: 'Source' } };
+    persistCreateReuseDraft({ type: 'video', modelId: 'wan22', prompt: 'Source\n\nCamera moves', imageInputPath: '/source.png', options });
+    expect(getWorkflowDraft('video', 'wan22')).toMatchObject({ prompt: 'Camera moves', addPrompt: true });
+    persistCreateReuseDraft({ type: 'video', modelId: 'wan22', imageInputPath: '/other.png', preserveVideoDraftFields: true });
+    const draft = getWorkflowDraft<any>('video', 'wan22');
+    expect(draft).toMatchObject({ prompt: 'Camera moves', addPrompt: true, imagePreviewUrl: '/other.png' });
+    expect(draft.parameterValues.sourceImageGenerationSnapshot).toBeUndefined();
   });
 
   it.each([false, true])('blocks orientation mismatch before dispatch and allows corrected dimensions (phone: %s)', async (isPhone) => {

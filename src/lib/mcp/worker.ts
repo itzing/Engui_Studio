@@ -206,6 +206,9 @@ async function dispatch(v: any) {
       ...(d.mode === "image_to_image" ? { task_type: "image_to_image" } : {}),
     }))
       form.set(key, String(value));
+    if (plan.snapshot.operation === "video") {
+      form.set("sourceImageGenerationSnapshot", JSON.stringify(plan.snapshot.sourceImageGenerationSnapshot));
+    }
     if (plan.snapshot.operation === "upscale") {
       const media = await readUpscaleSource(d.source);
       if (media.snapshot.sha256 !== plan.snapshot.source.sha256)
@@ -271,6 +274,7 @@ async function dispatch(v: any) {
     await withWorkspaceActivity(workspaceId, "mcp-dispatch", async () => {
       const response = await providerAdapter.submit(form, {
         prompt: p.prompt,
+        ...(plan.snapshot.operation === "video" ? { video: { addPrompt: d.addPrompt, inputVideoPrompt: d.prompt } } : {}),
         ...(plan.snapshot.operation === "upscale" ? { upscale: true, ...(plan.snapshot.controls ? { upscaleControls: plan.snapshot.controls } : {}) } : {}),
         ...(identity ? { identityEdit: identity.controls } : {}),
         ...(regional ? { regional } : {}),

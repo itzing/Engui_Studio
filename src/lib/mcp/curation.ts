@@ -4,7 +4,7 @@ import path from "node:path";
 import { prisma } from "@/lib/prisma";
 import { requireWorkspaceId } from "@/lib/workspaces/context";
 import { registerWorkspaceFile } from "@/lib/workspaces/files";
-import { createGalleryMembership } from "@/lib/gallery/saveOutput";
+import { saveJobOutput, createGalleryMembership } from "@/lib/gallery/saveOutput";
 import { type MediaRef, digest, fail, findReceipt, parse, receipt } from "./core";
 import { assertCredential } from "./auth";
 import { type Authority } from "./core";
@@ -94,6 +94,17 @@ export async function preserveVariant(variant: any) {
   if (job && ["upscale", "video-upscale"].includes(job.modelId) && parse(job.options).mcpProvenance?.snapshot?.operation === "upscale") {
     const asset = await maybeAutoSaveUpscaleResult(job);
     if (!asset) fail("MEDIA_UNAVAILABLE", "Upscale result is not yet available.");
+    await prisma.mcpGenerationVariant.update({ where: { id: variant.id }, data: {
+      assetId: asset.id, preservationState: asset.trashed ? "trashed" : "saved",
+    } });
+    return;
+  }
+  if (job?.type === "video" && parse(job.options).mcpProvenance?.snapshot?.operation === "video") {
+    // Respect already-promoted/trashed membership instead of recreating a Draft.
+    const existing = await prisma.galleryAsset.findFirst({ where: {
+      workspaceId: requireWorkspaceId(), sourceJobId: job.id, sourceOutputId: "output-1",
+    }, orderBy: { addedToGalleryAt: "asc" } });
+    const asset = existing || (await saveJobOutput(job.id, "output-1", "draft")).asset;
     await prisma.mcpGenerationVariant.update({ where: { id: variant.id }, data: {
       assetId: asset.id, preservationState: asset.trashed ? "trashed" : "saved",
     } });

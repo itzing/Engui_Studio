@@ -1,5 +1,6 @@
 'use client';
 
+import { videoPromptReuse } from '@/lib/create/videoPrompt';
 import { imageVibeReuse } from '@/lib/vibes/imageVibe';
 
 import { createImageDraftSnapshot, normalizeImageDraftForModel, normalizeRandomizeSeed, type ImageCreateDraftSnapshot } from '@/lib/create/imageDraft';
@@ -198,6 +199,7 @@ export function persistCreateReuseDraft(detail: ReuseDetail, defaults = { imageM
     const modelId = detail.modelId || defaults.videoModelId;
     const currentDraft = getWorkflowDraft<{
       prompt?: string;
+      addPrompt?: boolean;
       showAdvanced?: boolean;
       randomizeSeed?: boolean | string | number;
       parameterValues?: Record<string, any>;
@@ -236,9 +238,12 @@ export function persistCreateReuseDraft(detail: ReuseDetail, defaults = { imageM
         : {};
       if (sourceImageGenerationSnapshot) {
         parameterValues.sourceImageGenerationSnapshot = sourceImageGenerationSnapshot;
+      } else {
+        delete parameterValues.sourceImageGenerationSnapshot;
       }
       const snapshot = {
         prompt: typeof currentDraft?.prompt === 'string' ? currentDraft.prompt : '',
+        addPrompt: currentDraft?.addPrompt === true,
         showAdvanced: typeof currentDraft?.showAdvanced === 'boolean' ? currentDraft.showAdvanced : false,
         randomizeSeed: currentDraft?.randomizeSeed,
         parameterValues,
@@ -256,7 +261,7 @@ export function persistCreateReuseDraft(detail: ReuseDetail, defaults = { imageM
     }
 
     const snapshot = {
-      prompt: detail.prompt || '',
+      ...videoPromptReuse(detail.prompt || '', parsedOptions),
       showAdvanced: true,
       randomizeSeed: normalizeRandomizeSeed(parsedOptions.randomizeSeed),
       parameterValues: Object.fromEntries(

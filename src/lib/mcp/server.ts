@@ -20,6 +20,7 @@ import { createUpload, getUpload } from "./uploads";
 import { createVibe, changeVibe, getVibe, listVibes } from "./vibes";
 import { visibleParts } from "./authoring-schemas";
 import { createCharacter, updateCharacter, listCharacterVersions, getOutfit, createOutfit, updateOutfit, getWardrobe, updateWardrobe } from "./authoring";
+import { prepareVideo } from "./video";
 import { prepareUpscale } from "./upscale";
 import { getPlan, prepareGeneration } from "./plans";
 import { deleteJob } from "./jobs";
@@ -94,6 +95,7 @@ export const outputSchemas: Record<ToolName, z.ZodTypeAny> = {
         mask: json.optional(),
         regional: json.optional(),
         upscale: json.optional(),
+        video: json.optional(),
       }),
     ),
   }),
@@ -131,6 +133,7 @@ export const outputSchemas: Record<ToolName, z.ZodTypeAny> = {
     byteLength: z.number(),
   }),
   engui_download_artifact: z.object({ source: json, filename: z.string(), mimeType: z.string(), byteLength: z.number(), sha256: z.string(), downloadUrl: z.string().url(), expiresAt: z.string(), original: z.literal(true) }),
+  engui_prepare_video: z.object({ planId: z.string(), planDigest: z.string(), expiresAt: z.string(), snapshot: json, batchId: nullable }),
   engui_prepare_upscale: z.object({ planId: z.string(), planDigest: z.string(), expiresAt: z.string(), snapshot: json, batchId: nullable }),
   engui_prepare_generation: z.object({
     planId: z.string(),
@@ -215,7 +218,7 @@ const descriptions: Record<ToolName, string> = {
   engui_get_context:
     "Inspect the fixed workspace, permissions and limits. No generation.",
   engui_list_models:
-    "List supported image generation and image/video upscale models and configured capabilities. Configured is not a health or quality guarantee. Only available=true models may be prepared/started. enabledByOwner is operator approval, configured is local setup, health=null is not a live GPU check. Only the owner can enable additional models.",
+    "List supported image/video generation and image/video upscale models and configured capabilities. Configured is not a health or quality guarantee. Only available=true models may be prepared/started. enabledByOwner is operator approval, configured is local setup, health=null is not a live GPU check. Only the owner can enable additional models.",
   engui_list_characters: "List active workspace characters.",
   engui_get_character:
     "Read character identity, editable traits/identityParts, editRevision, outfit options and reference summary. Optional characterVersionId reads a captured historical identity; historical reads have no editRevision. Outfit selection remains current; exact old generation settings are in the immutable plan.",
@@ -226,6 +229,7 @@ const descriptions: Record<ToolName, string> = {
   engui_restore_gallery_asset: "Restore a trashed Gallery image using its full assetId, fresh expectedRevision and UUID requestKey. Requires curate; no generation. Destination conflicts return GALLERY_DUPLICATE without deleting/merging records.",
   engui_get_image: "Inspect a bounded, resized WebP preview (512/1024px). NOT the full original; use engui_download_artifact to download original bytes.",
   engui_download_artifact: "Download the full original Job output or Gallery artifact, not a preview. Returns an HTTPS downloadUrl (GET, no additional headers required), filename, MIME, byteLength and SHA-256. Link expires in at most10minutes and is private bearer access to this exact file; do not publish it. Download with a file-capable HTTP client, preserve original bytes; never regenerate to get a download. Call again for a fresh expired link. Workspace read scope; no generation or Gallery write.",
+  engui_prepare_video: "Prepare one WAN22 image-to-video generation from an owned image. addPrompt=true prepends its saved resolved prompt before the video action prompt, once. Missing metadata is an error; no vision analysis. Inspect snapshot.variants[0].prompt then use start/get_batch/cancel. Preparation never runs inference. Read engui_get_prompt_guide.",
   engui_prepare_upscale: "Prepare one image/video upscale from an owned source (Gallery asset or completed Job output). Infer model from source type; optional frameInterpolation=true is video-only. Optional options opens resize, seedVR, interpolation, output and performance controls; inspect model.upscale.controls and plan.controls. No prompt or LoRA inputs. Omit options for legacy defaults. Freezes source hash and endpoint configuration, never runs inference. Inspect the plan then use engui_start_generation / engui_get_batch / engui_cancel_batch. Read the upscale section of engui_get_prompt_guide.",
   engui_prepare_generation:
     "Freeze exact prompts, optional inline Character references, settings and three seeds by default. characterId, characterVersionId and outfitId are not accepted. Plain text requires no Character; identities/outfits are inserted only by {character:UUID} and {character:UUID:withOutfit}. No implicit framing; framing/view/Vibe apply only when selected. Inspect snapshot.variants[].prompt and characterReferences (separate from wildcardReplacements). Read engui_get_prompt_guide. Local write only; never runs inference.",
@@ -303,6 +307,8 @@ async function execute(
     }
     case "engui_download_artifact":
       return { result: await downloadArtifact(auth, args.source, origin) };
+    case "engui_prepare_video":
+      return { result: await prepareVideo(auth, args) };
     case "engui_prepare_upscale":
       return { result: await prepareUpscale(auth, args) };
     case "engui_prepare_generation":

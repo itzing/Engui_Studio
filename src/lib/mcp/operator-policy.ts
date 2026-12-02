@@ -7,7 +7,7 @@ import { fail, id, modelId } from "./core";
 
 // Operator-owned, never writable through MCP. Read afresh so approval changes also fence queued work.
 const policySchema = z.object({
-  enabledModels: z.array(z.union([modelId, z.enum(["upscale", "video-upscale"])])).max(6),
+  enabledModels: z.array(z.union([modelId, z.enum(["upscale", "video-upscale", "wan22"])])).max(7),
   workspacePreferences: z.record(id, z.object({ preferredVibeId: id }).strict()).default({}),
 }).strict();
 export type OperatorPolicy = z.infer<typeof policySchema>;

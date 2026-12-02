@@ -128,6 +128,23 @@ export const draftSchema = z
     requestKey,
   })
   .strict();
+export const videoInput = z.object({
+  source: mediaRef.describe("Owned source image from Gallery or a completed Job output."),
+  prompt: z.string().max(16000).default("").describe("Video action prompt; supports Character tags and wildcards. Do not copy the source image prompt here."),
+  addPrompt: z.boolean().default(false).describe("Prepend the source image saved resolved prompt exactly once. Missing saved prompt is an error. Does not run vision or alter the source."),
+  negativePrompt: z.string().max(16000).default(""),
+  width: z.number().int().min(256).max(2048).default(768),
+  height: z.number().int().min(256).max(2048).default(512),
+  seed: z.number().int().min(0).max(2147483647).optional(),
+  steps: z.number().int().min(4).max(50).default(4),
+  cfg: z.number().finite().min(1).max(20).default(1),
+  length: z.number().int().min(1).max(512).default(80),
+  fps: z.union([z.literal(16), z.literal(32)]).default(16),
+  sigma_shift: z.number().int().min(3).max(8).default(5),
+  looped: z.boolean().default(false),
+  requestKey,
+}).strict();
+export type VideoInput = z.infer<typeof videoInput>;
 export type GenerationDraft = z.infer<typeof draftSchema>;
 export type InternalGenerationDraft = Omit<GenerationDraft, "references"> & { references: InternalMediaRef[] };
 export const limits = () => ({
@@ -191,6 +208,7 @@ export const inputSchemas = {
   engui_get_upload: z.object({ uploadId: requestKey }).strict(),
   engui_prepare_generation: draftSchema,
   engui_prepare_upscale: upscaleInput,
+  engui_prepare_video: videoInput,
   engui_get_plan: z.object({ planId: id }).strict(),
   engui_start_generation: z
     .object({
@@ -225,7 +243,7 @@ export const inputSchemas = {
 };
 export type ToolName = keyof typeof inputSchemas;
 export function scopeFor(name: ToolName): string {
-  return name === "engui_create_upload" || name === "engui_prepare_upscale" || name === "engui_prepare_generation" ||
+  return name === "engui_prepare_video" || name === "engui_create_upload" || name === "engui_prepare_upscale" || name === "engui_prepare_generation" ||
     name === "engui_start_generation"
     ? "generate"
     : name === "engui_cancel_batch" || name === "engui_delete_job" || name === "engui_delete_jobs"
@@ -302,6 +320,7 @@ export async function receipt<T>(
 export async function rateLimit(auth: Authority, name: ToolName) {
   const bucket = name === "engui_create_upload" ? "uploads" : [
     "engui_prepare_generation",
+    "engui_prepare_video",
     "engui_prepare_upscale",
     "engui_start_generation",
   ].includes(name)

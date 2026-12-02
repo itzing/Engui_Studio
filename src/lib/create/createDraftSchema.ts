@@ -53,6 +53,7 @@ export type ImageCreateDraftV2 = CommonCreateDraftFields & {
 };
 
 export type VideoCreateDraftV2 = CommonCreateDraftFields & {
+  addPrompt?: boolean;
   randomizeSeed?: boolean | string | number;
   selectedPresetId?: string;
   inputs?: {

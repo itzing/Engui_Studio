@@ -6,6 +6,9 @@ Original implementation: ENGUI-582 through ENGUI-586. Subsequent owner-approved 
 
 The server implements 23 workspace-bound character-authoring and concept-generation tools at `POST /api/mcp`. It is stateless Streamable HTTP using pinned `@modelcontextprotocol/sdk` 1.32.2. MCP sessions are not a workspace-selection mechanism. GET/DELETE are unsupported. This is a backend change, with no desktop/mobile UI additions.
 
+## WAN22 image-to-video (ENGUI-633, MCP 2.12)
+Owner explicitly requested MCP parity for Create Video Add prompt. The new engui_prepare_video tool prepares one WAN22 image-to-video variant and uses the existing durable start/status/cancel flow. Only wan22 is added to operator approvals; existing image/upscale policy entries remain unchanged. No T2V or LoRA adapter is added. Source bytes and historical source prompt are frozen; changed source/configuration invalidates unstarted work. Completed videos are preserved once in Draft. See [Add prompt design](create-video-add-prompt.md) and [prompt guide](engui-mcp-prompt-guide.md). Validation uses an isolated database and fake provider, never paid inference.
+
 ## Admission and credentials
 
 - `ENGUI_MCP_ENABLED=1` admits requests and queued dispatch; absent/other values return 404 and prevent new dispatch. The worker still settles already accepted work and preserves originals.

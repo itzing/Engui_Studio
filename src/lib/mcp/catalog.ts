@@ -29,8 +29,10 @@ export const supportedModels = [
   "qwen-image-edit-maskflow",
   "upscale",
   "video-upscale",
+  "wan22",
 ] as const;
 export function modes(model: string) {
+  if (model === "wan22") return ["image_to_video"];
   if (model === "upscale") return ["image_upscale"];
   if (model === "video-upscale") return ["video_upscale", "video_upscale_and_interpolation", "video_interpolation"];
   if (model === "qwen-image-edit-maskflow") return ["masked_image_edit"];
@@ -80,6 +82,13 @@ export async function listModels() {
     supportedModels.map(async (modelId) => {
       const m = getModelById(modelId)!;
       const config = await modelConfiguration(modelId);
+      if (modelId === "wan22") return {
+        id: modelId, name: m.name, modes: modes(modelId), configured: config.configured,
+        ...modelAvailability(modelId, config.configured, policy), health: null,
+        parameters: m.parameters.filter(p => ["width", "height", "seed", "steps", "cfg", "length", "fps", "sigma_shift", "looped"].includes(p.name)),
+        maxReferences: 1, maxLoras: 0,
+        video: { prepareTool: "engui_prepare_video", addPrompt: true, variants: 1, orientationMustMatch: true },
+      };
       if (modelId === "upscale" || modelId === "video-upscale") return {
         id: modelId, name: m.name, modes: modes(modelId), configured: config.configured,
         ...modelAvailability(modelId, config.configured, policy), health: null,
@@ -256,7 +265,7 @@ export async function characterSnapshot(
   };
   return { snapshot, digest: digest(snapshot) };
 }
-export function composePrompt(d: GenerationDraft) {
+export function composePrompt(d: Pick<GenerationDraft, "prompt" | "framing" | "view">) {
   const composition = {
     identity: "", outfit: "", warnings: [] as string[],
     framingPrompt: d.framing === "custom" ? "" : FRAMING_TEXT[d.framing],

@@ -20,7 +20,7 @@ function protect(template: string) {
   try { return protectCharacterReferences(template); }
   catch (error) { fail("INVALID_CHARACTER_REFERENCE", (error as Error).message); }
 }
-export async function expandMcpPrompt(d: GenerationDraft, frozenVibe: ImageVibeSource | null) {
+export async function expandMcpPrompt(d: Pick<GenerationDraft, "prompt" | "negativePrompt" | "framing" | "view" | "vibeId">, frozenVibe: ImageVibeSource | null) {
   if (d.negativePrompt?.includes("{character:"))
     fail("INVALID_CHARACTER_REFERENCE", "Character tags are supported only in the positive prompt, not negativePrompt.");
   const workspaceId = requireWorkspaceId();

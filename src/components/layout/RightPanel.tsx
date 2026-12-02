@@ -1,4 +1,5 @@
 'use client';
+import { getPromptVersions } from '@/lib/promptVersions';
 import WorkspaceManager from '@/components/workspaces/WorkspaceManager';
 import { isUncertainJob, isLocallyStoppedJob, UNKNOWN_STOP_MESSAGE } from '@/lib/jobControl';
 import { workspaceStorage } from '@/lib/workspaces/client';
@@ -2117,6 +2118,7 @@ export default function RightPanel({ mobile = false, mobileMode, previewJobId }:
                                             type: job.type,
                                             url: job.resultUrl,
                                             prompt: job.prompt,
+                                            resolvedPrompt: getPromptVersions({ prompt: job.prompt, options: job.options }).resolvedPrompt,
                                             duration: 5000, // Default 5 seconds
                                         };
                                         e.dataTransfer.setData('application/json', JSON.stringify(mediaData));
