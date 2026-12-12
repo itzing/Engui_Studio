@@ -6551,5 +6551,125 @@
     ],
     "parent": null,
     "operational": false
+  },
+  "TagPreview": {
+    "table": "tag_previews",
+    "owned": true,
+    "fields": [
+      {
+        "name": "id",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspaceId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "assetId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "requestKey",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "instanceId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "status",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "errorCode",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "vocabularyHash",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "assetHash",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "model",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "ruleVersion",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "resultJson",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "createdAt",
+        "type": "DateTime",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "updatedAt",
+        "type": "DateTime",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspace",
+        "type": "Workspace",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "asset",
+        "type": "GalleryAsset",
+        "list": false,
+        "optional": false
+      }
+    ],
+    "relations": [
+      {
+        "field": "workspace",
+        "model": "Workspace",
+        "fields": [
+          "workspaceId"
+        ]
+      },
+      {
+        "field": "asset",
+        "model": "GalleryAsset",
+        "fields": [
+          "assetId"
+        ]
+      }
+    ],
+    "parent": null,
+    "operational": false
   }
 }

@@ -59,6 +59,11 @@ function TileOverlayActions({
         <Info className="h-3.5 w-3.5" />
       </button>
       <div className="flex items-center gap-1">
+        {!asset.trashed && (asset.type === 'image' || asset.type === 'video') ? <Link
+          href={`/m/gallery/${asset.id}/tags`} data-gallery-overlay-action="true"
+          onClick={event => event.stopPropagation()} aria-label="Test tags" title="Test tags"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white/85 backdrop-blur-sm"
+        ><Tags className="h-3.5 w-3.5" /></Link> : null}
         <button
           type="button"
           data-gallery-overlay-action="true"

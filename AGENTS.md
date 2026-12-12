@@ -25,7 +25,7 @@ Owner agreement: Telegram message 15310, 2026-12-12. These rules apply to develo
 - The first stage is a Gallery `Test tags` action and an owner-visible preview. Store test results separately; do not overwrite existing tags or launch a whole-gallery pass.
 - Only after the owner explicitly accepts recognition quality may a later stage add whole-gallery tagging. Preserve manual tags, track model/vocabulary/rule versions, and make the batch operation resumable and reversible.
 - Explicitly agree desktop/mobile/MCP scope before implementation. This agreement records working rules; it does not itself launch implementation or a batch run.
-- Owner15314 (2026-12-12) authorizes the first implementation step: the tag dictionary editor in Mobile only. Do not change Desktop or MCP. Recognition and whole-gallery processing are later stages, not part of this editor task.
+- Owner15314 (2026-12-12) authorizes the first implementation step: the tag dictionary editor in Mobile only. Do not change Desktop or MCP. Owner15323 (2026-12-12) additionally authorizes the Mobile-only manual `Test tags` preview stage with the existing local vision model. Do not write asset tags or add whole-gallery processing before owner acceptance.
 
 ### No mandatory hard isolation
 

@@ -156,6 +156,7 @@ model Workspace {
   // 관계 설정
   jobs                       Job[]                       @relation("WorkspaceJobs")
   tagDefinitions             TagDefinition[]
+  tagPreviews                TagPreview[]
   galleryAssets              GalleryAsset[]
   posePresets                PosePreset[]
   scenePresets               ScenePreset[]
@@ -202,6 +203,7 @@ model PromptWildcard {
 }
 
 model GalleryAsset {
+  tagPreviews        TagPreview[]
   membershipKey      String?
   id                 String   @id @default(uuid())
   workspaceId        String
@@ -1395,4 +1397,27 @@ model TagDefinition {
   @@unique([workspaceId, normalizedName])
   @@index([workspaceId, enabled])
   @@map("tag_definitions")
+}
+
+
+// Latest owner-requested preview only. Never copied into Gallery asset tags.
+model TagPreview {
+  id String @id @default(uuid())
+  workspaceId String
+  assetId String @unique
+  requestKey String
+  instanceId String
+  status String
+  errorCode String?
+  vocabularyHash String
+  assetHash String
+  model String
+  ruleVersion String
+  resultJson String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  asset GalleryAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  @@index([workspaceId, status])
+  @@map("tag_previews")
 }
