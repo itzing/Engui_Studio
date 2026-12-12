@@ -15,7 +15,7 @@ export const PREVIEW_ERRORS: Record<string, string> = {
   MODEL_UNAVAILABLE: 'The local vision model is unavailable. Please try again.',
   MODEL_DISABLED: 'Enable the local Vision Prompt Helper in Settings first.',
   INVALID_OUTPUT: 'The model did not return valid tag decisions. Please retry.',
-  INPUT_TOO_LARGE: 'The dictionary or saved prompt exceeds the test limit. Shorten descriptions or test with a shorter prompt.',
+  INPUT_TOO_LARGE: 'The test allows up to 100 enabled tags and 8000 saved-prompt characters (video and source image combined).',
   TIMEOUT: 'The tag test timed out. You can retry.',
   INTERRUPTED: 'The test was interrupted by a service restart. Please retry.',
   INVALID_INPUT: 'The request is invalid. Reload this page and try again.',

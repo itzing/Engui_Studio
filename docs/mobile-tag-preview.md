@@ -20,6 +20,8 @@ Mobile Gallery: open an image/video’s Details and use Test tags there. Owner15
 
 The local installed Vision Prompt Helper is reused; its existing mode controller switches off the text helper before vision to fit GPU memory. Only local port 8013 is supported by this first adapter. No new model downloads or cloud calls.
 
-Technical limits for this first preview: up to 100 enabled definitions, batches of at most 8, 4000 saved-prompt characters when prompt evidence is requested, static local PNG/JPEG/WebP up to 25 MiB/40 MP, downscaled to a maximum 768-pixel edge for inference. Input beyond limits produces a fixed error rather than silent truncation. One manual test at a time; 15-minute timeout. Video bytes are never opened; unavailable covers produce an explicit error. `both` permits either source, while the result keeps each evidence decision separate.
+Technical limits for this first preview: up to 100 enabled definitions, batches of at most 8, 8000 saved-prompt characters when prompt evidence is requested, static local PNG/JPEG/WebP up to 25 MiB/40 MP, downscaled to a maximum 768-pixel edge for inference. Input beyond limits produces a fixed error rather than silent truncation. One manual test at a time; 15-minute timeout. Video bytes are never opened; unavailable covers produce an explicit error. `both` permits either source, while the result keeps each evidence decision separate.
 
 Tests use artificial shapes only. The owner evaluates actual recognition quality in the UI. Do not fetch production content or results during later troubleshooting; use sanitized codes and status/timing metadata.
+
+Owner15336 / ENGUI-638: doubled the saved-prompt character ceiling to 8000. This does not change the local model context (4096 tokens) or its 300-token output budget; character and tokenizer limits are distinct. Combined video/source prompts include the two-newline separator. No silent truncation.

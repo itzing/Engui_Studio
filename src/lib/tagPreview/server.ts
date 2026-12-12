@@ -74,7 +74,7 @@ export async function startTagPreview(assetId: string, requestKey: string) {
   if (existing && (existing.requestKey === requestKey || existing.status === 'running')) return view(existing, asset, tags);
   if (!tags.length) throw new PreviewError('EMPTY_DICTIONARY');
   tagChunks(tags);
-  if (tags.some(tag => tag.source !== 'visual') && savedPrompt(asset).length > 4000) throw new PreviewError('INPUT_TOO_LARGE');
+  if (tags.some(tag => tag.source !== 'visual') && savedPrompt(asset).length > 8000) throw new PreviewError('INPUT_TOO_LARGE');
   if (runtime.reserved) throw new PreviewError('BUSY', 409);
   runtime.reserved = true;
   try {

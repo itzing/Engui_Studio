@@ -85,9 +85,33 @@ describe('manual mobile tag preview with synthetic data', () => {
    await start();await settle();expect((await get()).stale).toBe(false);expect(await db.tagPreview.count()).toBe(1);
    await db.galleryAsset.update({where:{id:'asset-a'},data:{generationSnapshot:'{}'}});expect((await get()).stale).toBe(true);
  });
+ it.each([4001,8000])('passes the complete %i-character prompt without truncation',async length=>{
+   const prompt='A blue circle. '.repeat(600).slice(0,length);
+   await db.galleryAsset.update({where:{id:'asset-a'},data:{generationSnapshot:JSON.stringify({prompt})}});
+   expect((await start()).status).toBe(202);await settle();
+   expect(mocks.recognize.mock.calls[1][2]).toEqual({prompt});
+   expect((await get()).status).toBe('completed');
+ });
  it('bounds long inputs before model calls',async()=>{
-   await db.galleryAsset.update({where:{id:'asset-a'},data:{generationSnapshot:JSON.stringify({prompt:'x'.repeat(4001)})}});
+   await db.galleryAsset.update({where:{id:'asset-a'},data:{generationSnapshot:JSON.stringify({prompt:'x'.repeat(8001)})}});
    expect((await (await start()).json()).code).toBe('INPUT_TOO_LARGE');expect(mocks.prepare).not.toHaveBeenCalled();
+   expect(await db.tagPreview.count()).toBe(0);
+ });
+ it('applies the 8000-character limit to combined video and source prompts including the separator',async()=>{
+   const videoPrompt='A blue circle. '.repeat(300).slice(0,4000);
+   const sourcePrompt='A green square. '.repeat(300).slice(0,3998);
+   await db.galleryAsset.update({where:{id:'video-a'},data:{generationSnapshot:JSON.stringify({videoPrompt,sourceImageGenerationSnapshot:{prompt:sourcePrompt}})}});
+   expect((await start('video-a')).status).toBe(202);await settle();
+   expect(mocks.recognize.mock.calls[1][2]).toEqual({prompt:videoPrompt+'\n\n'+sourcePrompt});
+   await db.galleryAsset.update({where:{id:'video-a'},data:{generationSnapshot:JSON.stringify({videoPrompt,sourceImageGenerationSnapshot:{prompt:sourcePrompt+'x'}})}});
+   mocks.prepare.mockClear();
+   expect((await (await start('video-a')).json()).code).toBe('INPUT_TOO_LARGE');expect(mocks.prepare).not.toHaveBeenCalled();
+ });
+ it('does not impose a saved-prompt limit on visual-only tests',async()=>{
+   await db.tagDefinition.updateMany({data:{source:'visual'}});
+   await db.galleryAsset.update({where:{id:'asset-a'},data:{generationSnapshot:JSON.stringify({prompt:'x'.repeat(8001)})}});
+   expect((await start()).status).toBe(202);await settle();
+   expect(mocks.recognize).toHaveBeenCalledTimes(1);expect(mocks.recognize.mock.calls[0][2]).toEqual({image:'data:image/png;base64,synthetic'});
  });
  it('cancels without late result overwrite and serializes manual tests',async()=>{
    let release!:()=>void; const blocked=new Promise<void>(resolve=>{release=resolve;});mocks.prepare.mockReturnValue(blocked);
