@@ -1,0 +1,31 @@
+# Engui Studio — Agent Working Rules
+
+## Visual tagging: technical implementation only
+
+Owner agreement: Telegram message 15310, 2026-12-12. These rules apply to development, testing, troubleshooting, and maintenance of the new visual tagging feature, including its future batch worker.
+
+### Responsibility boundary
+
+- The agent implements and verifies software mechanics only. The owner alone evaluates recognition quality, selects/tunes the real tag vocabulary, and accepts model results.
+- Do not inspect production/source images, video covers or frames, videos, saved image/video prompts, the owner's real tag dictionary, or recognition outputs while doing this work. Do not fetch them through files, database queries, browser inspection/screenshots, API/MCP calls, logs, traces, or another agent.
+- Do not ask the owner to send real recognition examples, media, prompts, or result screenshots for debugging. Use owner-supplied content-free feedback and technical error codes instead. If diagnosing a problem would require viewing protected data, stop that diagnostic path and ask the owner to check it locally.
+- Source code, schemas, general recognition instructions, and synthetic test fixtures are permitted; they must not contain copied production content or real recognition results.
+
+### Development and verification
+
+- Use isolated disposable test data with artificial non-sensitive images/covers, neutral placeholder tags, and mocked or synthetic model responses. Do not seed tests from the production gallery or its snapshots.
+- Verify request/response contracts, allowed-tag membership, workspace scoping, job state transitions, retries, cancellation, idempotency, persistence, and technical failures. Do not assess whether a production tag correctly describes an asset.
+- For production diagnostics, inspect only allowlisted technical metadata such as opaque request IDs, status, timing, resource usage, and sanitized error codes. Do not dump whole rows, request/response bodies, model outputs, or exception payloads. Validate output structure inside the application without displaying output values to the agent.
+- Keep media, prompts, real tag labels, and recognition results out of technical logs, traces, test artifacts, agent-visible tool responses, and development reports. User-facing results remain available to the owner in the application. Do not expose new recognition results to the agent through Gallery API/MCP by default.
+
+### Agreed feature direction
+
+- The owner defines a workspace-scoped allowed tag set; the model selects from it rather than inventing tags.
+- Analyze an image directly; for video, use its cover. Saved image/video prompts can provide additional evidence. Preserve the distinction between visual evidence and prompt-only evidence; a cover is not evidence of motion throughout a video.
+- The first stage is a Gallery `Test tags` action and an owner-visible preview. Store test results separately; do not overwrite existing tags or launch a whole-gallery pass.
+- Only after the owner explicitly accepts recognition quality may a later stage add whole-gallery tagging. Preserve manual tags, track model/vocabulary/rule versions, and make the batch operation resumable and reversible.
+- Explicitly agree desktop/mobile/MCP scope before implementation. This agreement records working rules; it does not itself launch implementation or a batch run.
+
+### No mandatory hard isolation
+
+The owner explicitly accepts a trust-based working boundary. Do not introduce a separate host, VM, a hardened container boundary, or a broad permissions redesign solely to guarantee that the agent can never access this data. Synthetic test environments, sanitized diagnostics, and deliberate avoidance of real content are still required. Do not claim that these working rules constitute a technical guarantee of access isolation.
