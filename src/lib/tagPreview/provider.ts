@@ -4,8 +4,11 @@ import { ensureHelperMode } from '@/lib/helperMode';
 import type { TagDefinition } from '@/lib/tagDictionary/types';
 import { parseDecisions, PreviewError, tagChunks } from './core';
 import type { Verdict } from './types';
+import { DEFAULT_TAG_MODEL, tagModel } from './models';
 export type VisionConfig = { baseUrl: string; model: string; apiKey: string };
-export async function visionConfig(): Promise<VisionConfig> {
+export async function visionConfig(modelKey: string = DEFAULT_TAG_MODEL): Promise<VisionConfig> {
+  const profile = tagModel(modelKey);
+  if (!profile) throw new PreviewError('INVALID_MODELS');
   // Read only these settings; the general settings loader logs config fragments.
   const rows = await prisma.userSetting.findMany({ where: { userId: 'user-with-settings', serviceName: 'visionPromptHelper', configKey: { in: ['provider', 'local.baseUrl', 'local.model', 'local.apiKey'] } } });
   const encryption = new EncryptionService();
@@ -14,7 +17,7 @@ export async function visionConfig(): Promise<VisionConfig> {
   const baseUrl = (values['local.baseUrl'] || '').replace(/\/+$/, '');
   // This integration intentionally uses the installed local vision service only.
   if (!['http://127.0.0.1:8013', 'http://localhost:8013'].includes(baseUrl)) throw new PreviewError('MODEL_UNAVAILABLE');
-  return { baseUrl, model: values['local.model'], apiKey: values['local.apiKey'] || '' };
+  return { baseUrl, model: profile.engineId, apiKey: values['local.apiKey'] || '' };
 }
 export async function prepareVision(signal?: AbortSignal): Promise<void> {
   signal?.throwIfAborted();
@@ -27,6 +30,47 @@ export async function prepareVision(signal?: AbortSignal): Promise<void> {
       void ensureHelperMode('vision').then(resolve, () => reject(new PreviewError('MODEL_UNAVAILABLE', 503)));
     });
   } finally { if (onAbort) signal?.removeEventListener('abort', onAbort); }
+}
+export async function loadVisionModel(config: VisionConfig, signal: AbortSignal): Promise<void> {
+  const pendingLoad = new AbortController();
+  const loadingSignal = AbortSignal.any([signal, pendingLoad.signal, AbortSignal.timeout(180_000)]);
+  const request = async (path: string, body?: unknown) => {
+    loadingSignal.throwIfAborted();
+    const response = await fetch(config.baseUrl + path, { method: body ? 'POST' : 'GET', signal: loadingSignal, cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}) });
+    if (!response.ok) { await response.body?.cancel(); throw new PreviewError('MODEL_UNAVAILABLE', 503); }
+    return response.json();
+  };
+  try {
+    let requested = false;
+    let loadFailed = false;
+    const deadline = Date.now() + 180_000;
+    while (Date.now() < deadline) {
+      const models = await request('/models');
+      const model = Array.isArray(models.data) ? models.data.find((entry: { id?: string }) => entry.id === config.model) : undefined;
+      if (!model) throw new PreviewError('MODEL_UNAVAILABLE', 503);
+      if (model.status?.value === 'loaded' || model.status?.value === 'sleeping') return;
+      if (loadFailed || (requested && model.status?.failed)) throw new PreviewError('MODEL_UNAVAILABLE', 503);
+      if (!requested && model.status?.value === 'unloaded') {
+        requested = true;
+        // Some router versions keep this HTTP request open until ready. Poll status independently
+        // so a child startup failure is surfaced promptly instead of waiting for the HTTP timeout.
+        void request('/models/load', { model: config.model }).catch(() => { loadFailed = true; });
+      }
+      await new Promise<void>((resolve, reject) => {
+        const finish = () => { loadingSignal.removeEventListener('abort', abort); resolve(); };
+        const timer = setTimeout(finish, 300);
+        const abort = () => { clearTimeout(timer); loadingSignal.removeEventListener('abort', abort); reject(new PreviewError('MODEL_UNAVAILABLE', 503)); };
+        loadingSignal.addEventListener('abort', abort, { once: true });
+        if (loadingSignal.aborted) abort();
+      });
+    }
+    throw new PreviewError('MODEL_UNAVAILABLE', 503);
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw new PreviewError('MODEL_UNAVAILABLE', 503);
+  } finally { pendingLoad.abort(); }
 }
 export async function recognizeTags(config: VisionConfig, tags: TagDefinition[], evidence: { image?: string; prompt?: string }, signal: AbortSignal): Promise<Map<string, Verdict>> {
   const decisions = new Map<string, Verdict>();

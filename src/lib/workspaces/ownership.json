@@ -768,9 +768,21 @@
         "type": "TagDefinition",
         "list": true,
         "optional": false
+      },
+      {
+        "name": "tagModelPreviews",
+        "type": "TagModelPreview",
+        "list": true,
+        "optional": false
       }
     ],
-    "relations": [],
+    "relations": [
+      {
+        "field": "tagModelPreviews",
+        "model": "TagModelPreview",
+        "fields": []
+      }
+    ],
     "parent": null,
     "operational": false
   },
@@ -974,6 +986,12 @@
         "type": "Workspace",
         "list": false,
         "optional": false
+      },
+      {
+        "name": "tagModelPreviews",
+        "type": "TagModelPreview",
+        "list": true,
+        "optional": false
       }
     ],
     "relations": [
@@ -983,6 +1001,11 @@
         "fields": [
           "workspaceId"
         ]
+      },
+      {
+        "field": "tagModelPreviews",
+        "model": "TagModelPreview",
+        "fields": []
       }
     ],
     "parent": null,
@@ -6651,6 +6674,162 @@
         "type": "GalleryAsset",
         "list": false,
         "optional": false
+      }
+    ],
+    "relations": [
+      {
+        "field": "workspace",
+        "model": "Workspace",
+        "fields": [
+          "workspaceId"
+        ]
+      },
+      {
+        "field": "asset",
+        "model": "GalleryAsset",
+        "fields": [
+          "assetId"
+        ]
+      }
+    ],
+    "parent": null,
+    "operational": false
+  },
+  "TagModelPreview": {
+    "table": "tag_model_previews",
+    "owned": true,
+    "fields": [
+      {
+        "name": "id",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspaceId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "assetId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "requestKey",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "instanceId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "status",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "errorCode",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "vocabularyHash",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "assetHash",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "model",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "ruleVersion",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "resultJson",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "createdAt",
+        "type": "DateTime",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "updatedAt",
+        "type": "DateTime",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspace",
+        "type": "Workspace",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "asset",
+        "type": "GalleryAsset",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "modelKey",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "modelRevision",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "comparisonId",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "startedAt",
+        "type": "DateTime",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "durationMs",
+        "type": "Int",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "loadMs",
+        "type": "Int",
+        "list": false,
+        "optional": true
       }
     ],
     "relations": [

@@ -32,3 +32,5 @@ Owner agreement: Telegram message 15310, 2026-12-12. These rules apply to develo
 ### No mandatory hard isolation
 
 The owner explicitly accepts a trust-based working boundary. Do not introduce a separate host, VM, a hardened container boundary, or a broad permissions redesign solely to guarantee that the agent can never access this data. Synthetic test environments, sanitized diagnostics, and deliberate avoidance of real content are still required. Do not claim that these working rules constitute a technical guarantee of access isolation.
+
+- Owner15345 (2026-12-12): Mobile Details may select and compare current vision model plus the three reviewed candidates, with separate per-model preview results. Install/download and synthetic technical checks authorized. No whole-gallery tagging or automatic tag application.

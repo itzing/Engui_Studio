@@ -1,0 +1,56 @@
+[
+  {
+    "profile": "gemma4-e2b-qat",
+    "repo": "Mxx5/gemma4-E2B-heretic-v2-QAT-aligned-GGUF",
+    "revision": "6e7523043f0f5fdc33e9ed7b786b63cf03332106",
+    "file": "gemma4-e2b-heretic-v2-QAT-Q4_0.gguf",
+    "sha256": "9922c559107cb84f087168f9f80f90d1e57cf527ed1b6b47a2929d1fb461bf7b",
+    "size": 3043470912,
+    "path": "/home/engui/models/tag-preview/gemma4-e2b-qat/gemma4-e2b-heretic-v2-QAT-Q4_0.gguf"
+  },
+  {
+    "profile": "gemma4-e2b-qat",
+    "repo": "Mxx5/gemma4-E2B-heretic-v2-QAT-aligned-GGUF",
+    "revision": "6e7523043f0f5fdc33e9ed7b786b63cf03332106",
+    "file": "gemma4-e2b-heretic-v2-mmproj-f16.gguf",
+    "sha256": "5d4564b06c7f96510a5524ca48f32e76118987d6e1974f5a177fad39675d100b",
+    "size": 985653632,
+    "path": "/home/engui/models/tag-preview/gemma4-e2b-qat/gemma4-e2b-heretic-v2-mmproj-f16.gguf"
+  },
+  {
+    "profile": "qwen35-4b-heretic",
+    "repo": "mradermacher/Qwen3.5-4B-heretic-2.0-GGUF",
+    "revision": "7ecb4f39767a2d75e377a43f8c8a6be839ed81c0",
+    "file": "Qwen3.5-4B-heretic-2.0.Q4_K_M.gguf",
+    "sha256": "b4d096b902e9768e63dc320a86d6232cd064319c40e9c1ad94751fedd13e7096",
+    "size": 2708805280,
+    "path": "/home/engui/models/tag-preview/qwen35-4b-heretic/Qwen3.5-4B-heretic-2.0.Q4_K_M.gguf"
+  },
+  {
+    "profile": "qwen35-4b-heretic",
+    "repo": "mradermacher/Qwen3.5-4B-heretic-2.0-GGUF",
+    "revision": "7ecb4f39767a2d75e377a43f8c8a6be839ed81c0",
+    "file": "Qwen3.5-4B-heretic-2.0.mmproj-f16.gguf",
+    "sha256": "711c1123c63daaaf4a3f6ff9955c87dca2947199ef051c858498591eece46fda",
+    "size": 672423616,
+    "path": "/home/engui/models/tag-preview/qwen35-4b-heretic/Qwen3.5-4B-heretic-2.0.mmproj-f16.gguf"
+  },
+  {
+    "profile": "qwen35-2b-heretic",
+    "repo": "mradermacher/Qwen3.5-2B-Uncensored-Heretic-Peymandc-GGUF",
+    "revision": "1184b496008c61a395b87c1f8616852c3dbfc428",
+    "file": "Qwen3.5-2B-Uncensored-Heretic-Peymandc.Q4_K_M.gguf",
+    "sha256": "30045ff33b657fc5af12612f650aee431555eca2e74f2acf3978061e575b8219",
+    "size": 1286904576,
+    "path": "/home/engui/models/tag-preview/qwen35-2b-heretic/Qwen3.5-2B-Uncensored-Heretic-Peymandc.Q4_K_M.gguf"
+  },
+  {
+    "profile": "qwen35-2b-heretic",
+    "repo": "mradermacher/Qwen3.5-2B-Uncensored-Heretic-Peymandc-GGUF",
+    "revision": "1184b496008c61a395b87c1f8616852c3dbfc428",
+    "file": "Qwen3.5-2B-Uncensored-Heretic-Peymandc.mmproj-f16.gguf",
+    "sha256": "8a497b0fc0c68e0063e80bfb48f50e1bc664d90bc7b6abaa809c70f9565722f2",
+    "size": 668227232,
+    "path": "/home/engui/models/tag-preview/qwen35-2b-heretic/Qwen3.5-2B-Uncensored-Heretic-Peymandc.mmproj-f16.gguf"
+  }
+]

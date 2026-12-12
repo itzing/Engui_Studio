@@ -157,6 +157,7 @@ model Workspace {
   jobs                       Job[]                       @relation("WorkspaceJobs")
   tagDefinitions             TagDefinition[]
   tagPreviews                TagPreview[]
+  tagModelPreviews           TagModelPreview[]
   galleryAssets              GalleryAsset[]
   posePresets                PosePreset[]
   scenePresets               ScenePreset[]
@@ -204,6 +205,7 @@ model PromptWildcard {
 
 model GalleryAsset {
   tagPreviews        TagPreview[]
+  tagModelPreviews   TagModelPreview[]
   membershipKey      String?
   id                 String   @id @default(uuid())
   workspaceId        String
@@ -1420,4 +1422,34 @@ model TagPreview {
   asset GalleryAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
   @@index([workspaceId, status])
   @@map("tag_previews")
+}
+
+
+// Latest owner-requested preview per model. Never copied into Gallery asset tags.
+model TagModelPreview {
+  id String @id @default(uuid())
+  workspaceId String
+  assetId String
+  modelKey String @default("qwen3-vl-8b-caption")
+  modelRevision String @default("")
+  comparisonId String?
+  startedAt DateTime?
+  durationMs Int?
+  loadMs Int?
+  requestKey String
+  instanceId String
+  status String
+  errorCode String?
+  vocabularyHash String
+  assetHash String
+  model String
+  ruleVersion String
+  resultJson String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  asset GalleryAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  @@unique([assetId, modelKey])
+  @@index([workspaceId, status])
+  @@map("tag_model_previews")
 }

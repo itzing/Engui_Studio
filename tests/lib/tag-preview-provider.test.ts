@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/prisma',()=>({prisma:{}}));
 vi.mock('@/lib/helperMode',()=>({ensureHelperMode:vi.fn()}));
-import { prepareVision, recognizeTags } from '@/lib/tagPreview/provider';
+import { prepareVision, loadVisionModel, recognizeTags } from '@/lib/tagPreview/provider';
 import { ensureHelperMode } from '@/lib/helperMode';
 import { parseDecisions, tagChunks } from '@/lib/tagPreview/core';
 const tag=(id:string)=>({id,name:'Synthetic shape',description:'Neutral geometry',source:'visual' as const,enabled:true,revision:1});
@@ -25,4 +25,33 @@ describe('constrained tagging protocol',()=>{
    await expect(recognizeTags(config,[tag('t')],{prompt:'Shapes'},new AbortController().signal)).rejects.toThrow('INVALID_OUTPUT');
    const controller=new AbortController();controller.abort();await expect(recognizeTags(config,[tag('t')],{prompt:'Shapes'},controller.signal)).rejects.toThrow();expect(fetch).toHaveBeenCalledTimes(1);
  });
+});
+
+describe('local model router protocol',()=>{
+ it('uses the allowlisted model alias and waits for loaded status',async()=>{
+   const fetch=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({data:[{id:'synthetic',status:{value:'unloaded'}}]})))
+    .mockResolvedValueOnce(new Response(JSON.stringify({success:true})))
+    .mockResolvedValueOnce(new Response(JSON.stringify({data:[{id:'synthetic',status:{value:'loaded'}}]})));
+   vi.stubGlobal('fetch',fetch);await loadVisionModel(config,new AbortController().signal);
+   expect(fetch.mock.calls.map(c=>c[0])).toEqual(['http://127.0.0.1:8013/models','http://127.0.0.1:8013/models/load','http://127.0.0.1:8013/models']);
+   expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({model:'synthetic'});
+ });
+ it('does not reload an already loaded model',async()=>{
+   const fetch=vi.fn().mockResolvedValue(new Response(JSON.stringify({data:[{id:'synthetic',status:{value:'loaded'}}]})));
+   vi.stubGlobal('fetch',fetch);await loadVisionModel(config,new AbortController().signal);expect(fetch).toHaveBeenCalledTimes(1);
+ });
+ it('sanitizes loading failures and respects cancellation',async()=>{
+   const fetch=vi.fn().mockResolvedValue(new Response('PRIVATE_SYNTHETIC_DIAGNOSTIC',{status:500}));vi.stubGlobal('fetch',fetch);
+   await expect(loadVisionModel(config,new AbortController().signal)).rejects.toThrow('MODEL_UNAVAILABLE');
+   const controller=new AbortController();controller.abort();await expect(loadVisionModel(config,controller.signal)).rejects.toThrow();expect(fetch).toHaveBeenCalledTimes(1);
+ });
+ it('detects a failed child even while the router load request stays open',async()=>{
+   let calls=0;
+   const fetch=vi.fn().mockImplementation((url:string,options:RequestInit)=>{
+     if(url.endsWith('/models/load'))return new Promise((_resolve,reject)=>options.signal?.addEventListener('abort',()=>reject(new Error('aborted')),{once:true}));
+     calls++;return Promise.resolve(new Response(JSON.stringify({data:[{id:'synthetic',status:{value:'unloaded',failed:calls>1}}]})));
+   });
+   vi.stubGlobal('fetch',fetch);await expect(loadVisionModel(config,new AbortController().signal)).rejects.toThrow('MODEL_UNAVAILABLE');expect(calls).toBe(2);
+ });
+
 });

@@ -1,0 +1,15 @@
+{
+  "repository": "https://github.com/ggml-org/llama.cpp",
+  "revision": "767a4df74d7c5d7e955d7d202c815fe5b9401318",
+  "binary": "/home/engui/llama-tag-preview/767a4df74d7c/bin/llama-server",
+  "cudaArchitecture": "61",
+  "buildFlags": [
+    "CMAKE_BUILD_TYPE=Release",
+    "GGML_CUDA=ON",
+    "CMAKE_CUDA_ARCHITECTURES=61",
+    "LLAMA_CURL=OFF",
+    "LLAMA_BUILD_TESTS=OFF",
+    "LLAMA_BUILD_EXAMPLES=OFF"
+  ],
+  "originalBinaryUnchanged": "/home/engui/llama.cpp/build-cuda/bin/llama-server"
+}

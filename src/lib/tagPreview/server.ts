@@ -1,15 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import type { TagPreview } from '@prisma/client';
+import type { TagModelPreview as TagPreview } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { requireWorkspaceId, workspaceContext, getWorkspaceContext } from '@/lib/workspaces/context';
 import { withWorkspaceActivity } from '@/lib/workspaces/activity';
 import type { TagDefinition } from '@/lib/tagDictionary/types';
-import { assetFingerprint, vocabularyFingerprint, savedPrompt, tagChunks, PreviewError, safeCode, type PreviewAsset } from './core';
+import { assetFingerprint, vocabularyFingerprint, savedPrompt, tagChunks, fingerprint, PreviewError, safeCode, type PreviewAsset } from './core';
 import { previewImage } from './media';
-import { visionConfig, prepareVision, recognizeTags, type VisionConfig } from './provider';
-import { TAG_PREVIEW_RULE, type PreviewResult, type TagPreviewView } from './types';
+import { visionConfig, prepareVision, loadVisionModel, recognizeTags, type VisionConfig } from './provider';
+import { TAG_PREVIEW_RULE, type PreviewResult, type TagPreviewView, type TagPreviewCollection } from './types';
+import { DEFAULT_TAG_MODEL, TAG_MODELS, tagModel, publicTagModels } from './models';
 const MAX_RUN_MS = 15 * 60_000;
-type Runtime = { instance: string; reserved: boolean; active?: { id: string; controller: AbortController }; task?: Promise<void> };
+const pendingStatuses = ['queued', 'running'];
+type Runtime = { instance: string; reserved: boolean; active?: { comparisonId: string; controller: AbortController }; task?: Promise<void> };
 const shared = globalThis as typeof globalThis & { enguiTagPreviewRuntime?: Runtime };
 const runtime = shared.enguiTagPreviewRuntime ??= { instance: randomUUID(), reserved: false };
 const assetSelect = { id: true, type: true, contentHash: true, originalUrl: true, thumbnailUrl: true, generationSnapshot: true } as const;
@@ -21,83 +23,121 @@ async function inputs(assetId: string) {
   return { asset, tags };
 }
 function view(row: TagPreview, asset: PreviewAsset, tags: TagDefinition[]): TagPreviewView {
-  return { id: row.id, status: row.status as TagPreviewView['status'], errorCode: row.errorCode,
+  const profile = tagModel(row.modelKey);
+  return { id: row.id, modelKey: row.modelKey, modelLabel: profile?.label || row.modelKey, comparisonId: row.comparisonId,
+    durationMs: row.durationMs, loadMs: row.loadMs,
+    inputFingerprint: fingerprint([row.assetHash, row.vocabularyHash, row.ruleVersion]),
+    status: row.status as TagPreviewView['status'], errorCode: row.errorCode,
     createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), model: row.model, ruleVersion: row.ruleVersion,
-    stale: row.assetHash !== assetFingerprint(asset) || row.vocabularyHash !== vocabularyFingerprint(tags) || row.ruleVersion !== TAG_PREVIEW_RULE,
+    stale: row.assetHash !== assetFingerprint(asset) || row.vocabularyHash !== vocabularyFingerprint(tags) || row.ruleVersion !== TAG_PREVIEW_RULE || row.modelRevision !== profile?.revision,
     result: row.status === 'completed' && row.resultJson ? JSON.parse(row.resultJson) : null };
 }
-async function recover(row: TagPreview | null) {
-  if (row?.status === 'running' && (row.instanceId !== runtime.instance || Date.now() - row.createdAt.getTime() > MAX_RUN_MS + 30_000)) {
-    await prisma.tagPreview.updateMany({ where: { id: row.id, status: 'running' }, data: { status: 'failed', errorCode: 'INTERRUPTED' } });
-    return { ...row, status: 'failed', errorCode: 'INTERRUPTED' };
-  }
-  return row;
+async function recover(rows: TagPreview[]) {
+  return Promise.all(rows.map(async row => {
+    const age = Date.now() - (row.startedAt || row.createdAt).getTime();
+    if (pendingStatuses.includes(row.status) && (row.instanceId !== runtime.instance || age > MAX_RUN_MS * (row.status === 'queued' ? TAG_MODELS.length : 1) + 30_000)) {
+      await prisma.tagModelPreview.updateMany({ where: { id: row.id, status: { in: pendingStatuses } }, data: { status: 'failed', errorCode: 'INTERRUPTED' } });
+      return { ...row, status: 'failed', errorCode: 'INTERRUPTED' };
+    }
+    return row;
+  }));
 }
-export async function getTagPreview(assetId: string) {
+async function rowsFor(assetId: string) {
+  return recover(await prisma.tagModelPreview.findMany({ where: { assetId, workspaceId: requireWorkspaceId() }, orderBy: { modelKey: 'asc' } }));
+}
+function collection(rows: TagPreview[], asset: PreviewAsset, tags: TagDefinition[]): TagPreviewCollection {
+  return { models: publicTagModels(), previews: rows.map(row => view(row, asset, tags)) };
+}
+export async function getTagPreviews(assetId: string) {
   const { asset, tags } = await inputs(assetId);
-  const row = await recover(await prisma.tagPreview.findFirst({ where: { assetId, workspaceId: requireWorkspaceId() } }));
-  return row ? view(row, asset, tags) : null;
+  return collection(await rowsFor(assetId), asset, tags);
 }
-async function execute(row: TagPreview, asset: PreviewAsset, tags: TagDefinition[], config: VisionConfig, controller: AbortController) {
-  const signal = controller.signal;
-  const timeout = setTimeout(() => controller.abort('TIMEOUT'), MAX_RUN_MS);
-  timeout.unref?.();
+// Legacy callers can still request the original model preview.
+export async function getTagPreview(assetId: string) { return (await getTagPreviews(assetId)).previews.find(row => row.modelKey === DEFAULT_TAG_MODEL) || null; }
+async function execute(rows: TagPreview[], asset: PreviewAsset, tags: TagDefinition[], configs: Map<string, VisionConfig>, batchController: AbortController) {
   try {
-    await withWorkspaceActivity(row.workspaceId, 'manual-tag-preview', async () => {
-      signal.throwIfAborted();
-      const visualTags = tags.filter(tag => tag.source !== 'prompt');
-      const promptTags = tags.filter(tag => tag.source !== 'visual');
-      const prompt = savedPrompt(asset);
-      // A video is never opened; only the stored thumbnail is read.
-      const image = visualTags.length ? await previewImage(asset.type === 'video' ? asset.thumbnailUrl || '' : asset.originalUrl) : undefined;
-      signal.throwIfAborted();
-      if (visualTags.length || (promptTags.length && prompt)) await prepareVision(signal);
-      signal.throwIfAborted();
-      const visual = image ? await recognizeTags(config, visualTags, { image }, signal) : new Map();
-      const text = prompt && promptTags.length ? await recognizeTags(config, promptTags, { prompt }, signal) : new Map();
-      signal.throwIfAborted();
-      const result: PreviewResult = { mediaKind: asset.type as 'image' | 'video', promptAvailable: !!prompt,
-        tags: tags.map(tag => ({ id: tag.id, name: tag.name, revision: tag.revision, visual: visual.get(tag.id) || 'not_checked', prompt: text.get(tag.id) || 'not_checked' })) };
-      await prisma.tagPreview.updateMany({ where: { id: row.id, workspaceId: row.workspaceId, status: 'running' }, data: { status: 'completed', resultJson: JSON.stringify(result), errorCode: null } });
+    await withWorkspaceActivity(rows[0].workspaceId, 'manual-tag-comparison', async () => {
+      for (const row of rows) {
+        if (batchController.signal.aborted) break;
+        const controller = new AbortController();
+        const abort = () => controller.abort('CANCELLED');
+        batchController.signal.addEventListener('abort', abort, { once: true });
+        const start = Date.now();
+        const timeout = setTimeout(() => controller.abort('TIMEOUT'), MAX_RUN_MS); timeout.unref?.();
+        let loadMs: number | null = null;
+        try {
+          const updated = await prisma.tagModelPreview.updateMany({ where: { id: row.id, status: 'queued' }, data: { status: 'running', startedAt: new Date() } });
+          if (!updated.count) continue;
+          const signal = controller.signal; signal.throwIfAborted();
+          const config = configs.get(row.modelKey)!;
+          const visualTags = tags.filter(tag => tag.source !== 'prompt');
+          const promptTags = tags.filter(tag => tag.source !== 'visual');
+          const prompt = savedPrompt(asset);
+          const image = visualTags.length ? await previewImage(asset.type === 'video' ? asset.thumbnailUrl || '' : asset.originalUrl) : undefined;
+          signal.throwIfAborted();
+          if (visualTags.length || (promptTags.length && prompt)) {
+            const loadStart = Date.now(); await prepareVision(signal); await loadVisionModel(config, signal); loadMs = Date.now() - loadStart;
+          }
+          signal.throwIfAborted();
+          const visual = image ? await recognizeTags(config, visualTags, { image }, signal) : new Map();
+          const text = prompt && promptTags.length ? await recognizeTags(config, promptTags, { prompt }, signal) : new Map();
+          signal.throwIfAborted();
+          const result: PreviewResult = { mediaKind: asset.type as 'image' | 'video', promptAvailable: !!prompt,
+            tags: tags.map(tag => ({ id: tag.id, name: tag.name, revision: tag.revision, visual: visual.get(tag.id) || 'not_checked', prompt: text.get(tag.id) || 'not_checked' })) };
+          await prisma.tagModelPreview.updateMany({ where: { id: row.id, workspaceId: row.workspaceId, status: 'running' }, data: { status: 'completed', resultJson: JSON.stringify(result), errorCode: null, durationMs: Date.now() - start, loadMs } });
+        } catch (error) {
+          const cancelled = batchController.signal.aborted;
+          await prisma.tagModelPreview.updateMany({ where: { id: row.id, status: { in: pendingStatuses } }, data: {
+            status: cancelled ? 'cancelled' : 'failed', errorCode: cancelled ? null : controller.signal.aborted ? 'TIMEOUT' : safeCode(error), durationMs: Date.now() - start, loadMs,
+          } }).catch(() => undefined);
+        } finally { clearTimeout(timeout); batchController.signal.removeEventListener('abort', abort); }
+      }
     });
-  } catch (error) {
-    const cancelled = signal.aborted && signal.reason !== 'TIMEOUT';
-    await prisma.tagPreview.updateMany({ where: { id: row.id, workspaceId: row.workspaceId, status: 'running' }, data: {
-      status: cancelled ? 'cancelled' : 'failed', errorCode: cancelled ? null : signal.aborted ? 'TIMEOUT' : safeCode(error),
-    } }).catch(() => undefined); // Never log an exception carrying input or model output.
-  } finally { clearTimeout(timeout); runtime.active = undefined; runtime.reserved = false; }
+  } finally {
+    await prisma.tagModelPreview.updateMany({ where: { comparisonId: rows[0].comparisonId, status: { in: pendingStatuses } }, data: batchController.signal.aborted ? { status: 'cancelled', errorCode: null } : { status: 'failed', errorCode: 'UNAVAILABLE' } }).catch(() => undefined);
+    runtime.active = undefined; runtime.reserved = false;
+  }
 }
-export async function startTagPreview(assetId: string, requestKey: string) {
+export async function startTagPreview(assetId: string, requestKey: string, modelIds: string[] = [DEFAULT_TAG_MODEL]) {
   const workspaceId = requireWorkspaceId();
+  if (!modelIds.length || modelIds.length > TAG_MODELS.length || new Set(modelIds).size !== modelIds.length || modelIds.some(id => !tagModel(id))) throw new PreviewError('INVALID_MODELS');
   const { asset, tags } = await inputs(assetId);
-  const existing = await recover(await prisma.tagPreview.findFirst({ where: { assetId, workspaceId } }));
-  if (existing && (existing.requestKey === requestKey || existing.status === 'running')) return view(existing, asset, tags);
+  const existing = await rowsFor(assetId);
+  const retry = existing.filter(row => row.requestKey === requestKey);
+  if (retry.length) {
+    if (retry.length !== modelIds.length || retry.some(row => !modelIds.includes(row.modelKey))) throw new PreviewError('INVALID_INPUT');
+    return collection(existing, asset, tags);
+  }
   if (!tags.length) throw new PreviewError('EMPTY_DICTIONARY');
   tagChunks(tags);
   if (tags.some(tag => tag.source !== 'visual') && savedPrompt(asset).length > 8000) throw new PreviewError('INPUT_TOO_LARGE');
-  if (runtime.reserved) throw new PreviewError('BUSY', 409);
+  if (runtime.reserved || existing.some(row => pendingStatuses.includes(row.status))) throw new PreviewError('BUSY', 409);
   runtime.reserved = true;
   try {
-    const config = await visionConfig();
-    const data = { id: randomUUID(), workspaceId, assetId, requestKey, instanceId: runtime.instance, status: 'running', errorCode: null,
-      vocabularyHash: vocabularyFingerprint(tags), assetHash: assetFingerprint(asset), model: config.model, ruleVersion: TAG_PREVIEW_RULE, resultJson: null, createdAt: new Date() };
-    const row = await prisma.tagPreview.upsert({ where: { assetId }, create: data, update: data });
-    const controller = new AbortController(); runtime.active = { id: row.id, controller };
+    const configs = new Map<string, VisionConfig>();
+    for (const id of modelIds) configs.set(id, await visionConfig(id));
+    const comparisonId = randomUUID();
+    const rows = await prisma.$transaction(modelIds.map(modelKey => {
+      const profile = tagModel(modelKey)!;
+      const data = { id: randomUUID(), workspaceId, assetId, modelKey, modelRevision: profile.revision, comparisonId, requestKey, instanceId: runtime.instance, status: 'queued', errorCode: null,
+        vocabularyHash: vocabularyFingerprint(tags), assetHash: assetFingerprint(asset), model: configs.get(modelKey)!.model, ruleVersion: TAG_PREVIEW_RULE,
+        resultJson: null, createdAt: new Date(), startedAt: null, durationMs: null, loadMs: null };
+      return prisma.tagModelPreview.upsert({ where: { assetId_modelKey: { assetId, modelKey } }, create: data, update: data });
+    }));
+    const controller = new AbortController(); runtime.active = { comparisonId, controller };
     const context = { ...getWorkspaceContext()!, failure: undefined };
-    // One explicit single-item operation, not a background Gallery scanner. A restart is not auto-replayed.
-    runtime.task = new Promise<void>(resolve => setTimeout(resolve, 0)).then(() => workspaceContext.run(context, () => execute(row, asset, tags, config, controller)));
-    // execute sanitizes operational errors; protect even unexpected bookkeeping failures.
+    runtime.task = new Promise<void>(resolve => setTimeout(resolve, 0)).then(() => workspaceContext.run(context, () => execute(rows, asset, tags, configs, controller)));
     void runtime.task.catch(() => { runtime.active = undefined; runtime.reserved = false; });
-    return view(row, asset, tags);
+    return collection([...existing.filter(row => !modelIds.includes(row.modelKey)), ...rows], asset, tags);
   } catch (error) { runtime.reserved = false; throw error; }
 }
 export async function cancelTagPreview(assetId: string, id: string) {
   const workspaceId = requireWorkspaceId();
-  const row = await prisma.tagPreview.findFirst({ where: { assetId, workspaceId, id } });
+  const row = await prisma.tagModelPreview.findFirst({ where: { assetId, workspaceId, id } });
   if (!row) throw new PreviewError('NOT_FOUND', 404);
-  if (row.status === 'running') {
-    if (runtime.active?.id === id) runtime.active.controller.abort('CANCELLED');
-    await prisma.tagPreview.updateMany({ where: { id, workspaceId, status: 'running' }, data: { status: 'cancelled', errorCode: null } });
+  if (pendingStatuses.includes(row.status) && row.comparisonId) {
+    if (runtime.active?.comparisonId === row.comparisonId) runtime.active.controller.abort('CANCELLED');
+    await prisma.tagModelPreview.updateMany({ where: { assetId, workspaceId, comparisonId: row.comparisonId, status: { in: pendingStatuses } }, data: { status: 'cancelled', errorCode: null } });
   }
-  return getTagPreview(assetId);
+  return getTagPreviews(assetId);
 }
