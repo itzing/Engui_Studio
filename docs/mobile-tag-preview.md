@@ -16,7 +16,7 @@ Results stay in a dedicated no-store endpoint, not Gallery/MCP payloads. Keep on
 Restore previous .next; additive preview table can remain unused. Keep migration backup separately. Never restore an old DB over current user data.
 
 ## Shipped behavior
-Mobile Gallery: select an image/video, use the tag icon, then Test tags; also available in item details. Opening the page never starts recognition automatically. Leaving the page does not cancel the test; reopening retrieves the latest preview. Test again replaces that preview, never Gallery tags. Cancellation is available during model startup as well as inference.
+Mobile Gallery: open an image/video’s Details and use Test tags there. Owner15332 removed the tile action to reduce Gallery overhead; old standalone test links redirect to Details. Opening the page never starts recognition automatically. Leaving the page does not cancel the test; reopening retrieves the latest preview. Test again replaces that preview, never Gallery tags. Cancellation is available during model startup as well as inference.
 
 The local installed Vision Prompt Helper is reused; its existing mode controller switches off the text helper before vision to fit GPU memory. Only local port 8013 is supported by this first adapter. No new model downloads or cloud calls.
 

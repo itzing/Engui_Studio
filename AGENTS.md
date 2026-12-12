@@ -27,6 +27,8 @@ Owner agreement: Telegram message 15310, 2026-12-12. These rules apply to develo
 - Explicitly agree desktop/mobile/MCP scope before implementation. This agreement records working rules; it does not itself launch implementation or a batch run.
 - Owner15314 (2026-12-12) authorizes the first implementation step: the tag dictionary editor in Mobile only. Do not change Desktop or MCP. Owner15323 (2026-12-12) additionally authorizes the Mobile-only manual `Test tags` preview stage with the existing local vision model. Do not write asset tags or add whole-gallery processing before owner acceptance.
 
+- Owner15332 (2026-12-12): expose `Test tags` only in Mobile Gallery Details, never on Gallery tiles.
+
 ### No mandatory hard isolation
 
 The owner explicitly accepts a trust-based working boundary. Do not introduce a separate host, VM, a hardened container boundary, or a broad permissions redesign solely to guarantee that the agent can never access this data. Synthetic test environments, sanitized diagnostics, and deliberate avoidance of real content are still required. Do not claim that these working rules constitute a technical guarantee of access isolation.
