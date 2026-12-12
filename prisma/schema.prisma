@@ -155,6 +155,7 @@ model Workspace {
 
   // 관계 설정
   jobs                       Job[]                       @relation("WorkspaceJobs")
+  tagDefinitions             TagDefinition[]
   galleryAssets              GalleryAsset[]
   posePresets                PosePreset[]
   scenePresets               ScenePreset[]
@@ -1375,4 +1376,23 @@ model CardBatchTask {
   @@unique([batchId, requestKey, variantKey])
   @@index([workspaceId, state, createdAt])
   @@map("card_batch_tasks")
+}
+
+// Private workspace vocabulary; never part of Gallery/MCP asset payloads.
+model TagDefinition {
+  id             String   @id @default(uuid())
+  workspaceId    String
+  name           String
+  normalizedName String
+  description    String   @default("")
+  source         String   @default("visual")
+  enabled        Boolean  @default(true)
+  revision       Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, normalizedName])
+  @@index([workspaceId, enabled])
+  @@map("tag_definitions")
 }

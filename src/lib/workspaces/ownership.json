@@ -762,6 +762,12 @@
         "type": "CardBatchTask",
         "list": true,
         "optional": false
+      },
+      {
+        "name": "tagDefinitions",
+        "type": "TagDefinition",
+        "list": true,
+        "optional": false
       }
     ],
     "relations": [],
@@ -6462,5 +6468,88 @@
         ]
       }
     ]
+  },
+  "TagDefinition": {
+    "table": "tag_definitions",
+    "owned": true,
+    "fields": [
+      {
+        "name": "id",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspaceId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "normalizedName",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "description",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "source",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "enabled",
+        "type": "Boolean",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "revision",
+        "type": "Int",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "createdAt",
+        "type": "DateTime",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "updatedAt",
+        "type": "DateTime",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspace",
+        "type": "Workspace",
+        "list": false,
+        "optional": false
+      }
+    ],
+    "relations": [
+      {
+        "field": "workspace",
+        "model": "Workspace",
+        "fields": [
+          "workspaceId"
+        ]
+      }
+    ],
+    "parent": null,
+    "operational": false
   }
 }
