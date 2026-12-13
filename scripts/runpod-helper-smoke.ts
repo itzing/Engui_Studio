@@ -13,7 +13,7 @@ async function main(){
  if(journal.endpoint&&journal.endpoint!==endpoint)throw new Error('ENDPOINT_CHANGED');journal.endpoint=endpoint;save();
  const rows=await db.userSetting.findMany({where:{userId:'user-with-settings',OR:[{serviceName:'runpod',configKey:{in:['apiKey','fieldEncKeyB64']}},{serviceName:'s3',configKey:{in:['endpointUrl','bucketName','accessKeyId','secretAccessKey','region']}}]},select:{serviceName:true,configKey:true,configValue:true}});
  const s=Object.fromEntries(rows.map(r=>[r.serviceName+'.'+r.configKey,r.configValue]));const master=Buffer.from(s['runpod.fieldEncKeyB64'],'base64');
- const storage=new S3Client({endpoint:s['s3.endpointUrl'],region:s['s3.region']||'us-east-1',forcePathStyle:true,credentials:{accessKeyId:s['s3.accessKeyId'],secretAccessKey:s['s3.secretAccessKey']}});
+ const storage=new S3Client({endpoint:s['s3.endpointUrl'],region:(s['s3.region']||'us-east-1').toLowerCase(),forcePathStyle:true,credentials:{accessKeyId:s['s3.accessKeyId'],secretAccessKey:s['s3.secretAccessKey']}});
  const request=async(route:string,body?:unknown)=>{const response=await fetch('https://api.runpod.ai/v2/'+endpoint+'/'+route,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+s['runpod.apiKey'],'Content-Type':'application/json'},signal:AbortSignal.timeout(30000),...(body?{body:JSON.stringify(body)}:{})});if(!response.ok){await response.body?.cancel();throw new Error('PROVIDER_HTTP_'+response.status);}return response.json();};
  for(const name of ['text','vision','long-tags']){
   let row=journal[name];
