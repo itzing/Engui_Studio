@@ -1,3 +1,7 @@
+import path from 'node:path';
+import { prisma } from '@/lib/prisma';
+import { requireWorkspaceId } from '@/lib/workspaces/context';
+import { localContentPath } from '@/lib/workspaces/files';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { LocalPromptHelperProvider } from '@/lib/promptHelper/localProvider';
@@ -37,7 +41,15 @@ export async function normalizeRemoteImage(request: VisionPromptHelperRequest): 
         imageDataUrl='data:image/jpeg;base64,'+normalized.toString('base64');
       } catch {throw new HelperError('INVALID_IMAGE',400);}
     } else {
-      try { imageDataUrl=await previewImage(request.imageUrl||''); } catch {throw new HelperError('IMAGE_UNAVAILABLE',400);}
+      try {
+        const url=request.imageUrl||'', workspaceId=requireWorkspaceId(), local=localContentPath(url);
+        if(!local)throw new Error();
+        const location='/'+path.relative(path.resolve(process.cwd(),'public'),local).split(path.sep).join('/');
+        const registered=await prisma.workspaceFile.findFirst({where:{workspaceId,storageTarget:'local',location},select:{id:true}});
+        const asset=registered||await prisma.galleryAsset.findFirst({where:{workspaceId,trashed:false,OR:[{originalUrl:{in:[url,location]}},{thumbnailUrl:{in:[url,location]}},{previewUrl:{in:[url,location]}}]},select:{id:true}});
+        if(!asset)throw new Error();
+        imageDataUrl=await previewImage(location);
+      } catch {throw new HelperError('IMAGE_UNAVAILABLE',400);}
     }
     return imageDataUrl;
 }
