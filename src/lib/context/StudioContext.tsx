@@ -31,7 +31,7 @@ export interface StudioSettings {
         elevenlabs?: string;
     };
     promptHelper?: {
-        provider?: 'disabled' | 'local';
+        provider?: 'disabled' | 'local' | 'runpod';
         local?: {
             baseUrl?: string;
             model?: string;
@@ -39,7 +39,7 @@ export interface StudioSettings {
         };
     };
     visionPromptHelper?: {
-        provider?: 'disabled' | 'local';
+        provider?: 'disabled' | 'local' | 'runpod';
         local?: {
             baseUrl?: string;
             model?: string;

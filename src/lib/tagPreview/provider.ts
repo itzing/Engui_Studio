@@ -1,3 +1,5 @@
+import { remoteChat, type HelperContext, type ChatBody } from '@/lib/runpodHelper/client';
+import { helperConfig, HELPER_ALIAS } from '@/lib/runpodHelper/config';
 import { prisma } from '@/lib/prisma';
 import EncryptionService from '@/lib/encryptionService';
 import { ensureHelperMode } from '@/lib/helperMode';
@@ -5,15 +7,16 @@ import type { TagDefinition } from '@/lib/tagDictionary/types';
 import { parseDecisions, PreviewError, tagChunks } from './core';
 import type { Verdict } from './types';
 import { DEFAULT_TAG_MODEL, tagModel } from './models';
-export type VisionConfig = { baseUrl: string; model: string; apiKey: string };
+export type VisionConfig = { baseUrl: string; model: string; apiKey: string; provider?: 'local' | 'runpod'; context?: HelperContext };
 export async function visionConfig(modelKey: string = DEFAULT_TAG_MODEL): Promise<VisionConfig> {
   const profile = tagModel(modelKey);
   if (!profile) throw new PreviewError('INVALID_MODELS');
+  if (modelKey === 'qwen3-vl-32b-runpod') { await helperConfig(); return { baseUrl: '', model: HELPER_ALIAS, apiKey: '', provider: 'runpod' }; }
   // Read only these settings; the general settings loader logs config fragments.
   const rows = await prisma.userSetting.findMany({ where: { userId: 'user-with-settings', serviceName: 'visionPromptHelper', configKey: { in: ['provider', 'local.baseUrl', 'local.model', 'local.apiKey'] } } });
   const encryption = new EncryptionService();
   const values = Object.fromEntries(rows.map(row => [row.configKey, row.isEncrypted ? encryption.decrypt(row.configValue) : row.configValue]));
-  if (values.provider !== 'local' || !values['local.model']) throw new PreviewError('MODEL_DISABLED');
+  if (!['local','runpod'].includes(values.provider) || !values['local.model']) throw new PreviewError('MODEL_DISABLED');
   const baseUrl = (values['local.baseUrl'] || '').replace(/\/+$/, '');
   // This integration intentionally uses the installed local vision service only.
   if (!['http://127.0.0.1:8013', 'http://localhost:8013'].includes(baseUrl)) throw new PreviewError('MODEL_UNAVAILABLE');
@@ -74,6 +77,7 @@ export async function loadVisionModel(config: VisionConfig, signal: AbortSignal)
 }
 export async function recognizeTags(config: VisionConfig, tags: TagDefinition[], evidence: { image?: string; prompt?: string }, signal: AbortSignal): Promise<Map<string, Verdict>> {
   const decisions = new Map<string, Verdict>();
+  let chunkIndex = 0;
   for (const chunk of tagChunks(tags)) {
     signal.throwIfAborted();
     const keys = chunk.map((_, i) => `T${i}`);
@@ -88,10 +92,12 @@ export async function recognizeTags(config: VisionConfig, tags: TagDefinition[],
     ].join(' ');
     const text = JSON.stringify({ tags: catalog, ...(evidence.prompt ? { savedPrompt: evidence.prompt } : {}) });
     try {
-      const response = await fetch(`${config.baseUrl}/v1/chat/completions`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}) }, signal,
-        body: JSON.stringify({ model: config.model, temperature: 0, max_tokens: 300, stream: false, cache_prompt: false, chat_template_kwargs: { enable_thinking: false },
+      const body = { model: config.model, temperature: 0, max_tokens: 300, stream: false, cache_prompt: false, chat_template_kwargs: { enable_thinking: false },
           response_format: { type: 'json_schema', json_schema: { name: 'tag_decisions', strict: true, schema } },
-          messages: [{ role: 'system', content: instruction }, { role: 'user', content: evidence.image ? [{ type: 'text', text }, { type: 'image_url', image_url: { url: evidence.image } }] : text }] }) });
+          messages: [{ role: 'system', content: instruction }, { role: 'user', content: evidence.image ? [{ type: 'text', text }, { type: 'image_url', image_url: { url: evidence.image } }] : text }] };
+      const response = config.provider === 'runpod'
+        ? { ok: true, body: null, json: () => remoteChat({ messages: body.messages as ChatBody['messages'],temperature:body.temperature,max_tokens:body.max_tokens,response_format:body.response_format },config.context!, (evidence.image ? 'visual-' : 'prompt-')+chunkIndex++) }
+        : await fetch(`${config.baseUrl}/v1/chat/completions`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}) }, signal, body: JSON.stringify(body) });
       // Do not read or relay error bodies: local model errors can contain input.
       if (!response.ok) { await response.body?.cancel(); throw new PreviewError('MODEL_UNAVAILABLE', 503); }
       const data = await response.json();

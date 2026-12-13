@@ -82,7 +82,7 @@ export class LocalCharacterAssistantProvider implements CharacterAssistantProvid
   private readonly model: string;
   private readonly apiKey?: string;
 
-  constructor(settings: CharacterAssistantSettings['local']) {
+  constructor(settings: CharacterAssistantSettings['local'], private readonly transport?: (body: Record<string,unknown>) => Promise<OpenAIChatResponse>) {
     if (!settings?.baseUrl?.trim()) {
       throw new Error('Character Assistant local baseUrl is required');
     }
@@ -97,13 +97,7 @@ export class LocalCharacterAssistantProvider implements CharacterAssistantProvid
   }
 
   async apply(request: CharacterAssistantRequest): Promise<CharacterAssistantResult> {
-    const response = await fetch(`${this.baseUrl}/v1/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}),
-      },
-      body: JSON.stringify({
+    const body = {
         model: this.model,
         temperature: 0.3,
         max_tokens: 700,
@@ -118,8 +112,8 @@ export class LocalCharacterAssistantProvider implements CharacterAssistantProvid
             content: buildUserMessage(request)
           }
         ]
-      })
-    });
+      };
+    const response = this.transport ? {ok:true,status:200,json:()=>this.transport!(body)} : await fetch(`${this.baseUrl}/v1/chat/completions`, {method:'POST',headers:{'Content-Type':'application/json',...(this.apiKey?{Authorization:`Bearer ${this.apiKey}`}:{})},body:JSON.stringify(body)});
 
     const data = await response.json() as OpenAIChatResponse;
 

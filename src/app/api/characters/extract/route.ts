@@ -1,3 +1,5 @@
+import { remoteResponse } from '@/lib/runpodHelper/response';
+import { helperContext, type HelperContext } from '@/lib/runpodHelper/client';
 import { withWorkspaceRoute } from '@/lib/workspaces/route';
 import { NextRequest, NextResponse } from 'next/server';
 import SettingsService from '@/lib/settingsService';
@@ -79,31 +81,25 @@ function normalizeTraits(value: unknown): CharacterTraitMap {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const entries = Object.entries(value as Record<string, unknown>)
     .filter(([key, traitValue]) => allowedTraitKeys.has(key) && typeof traitValue === 'string')
-    .map(([key, traitValue]) => [key, traitValue.trim()])
+    .map(([key, traitValue]) => [key, (traitValue as string).trim()])
     .filter(([, traitValue]) => traitValue.length > 0);
   return Object.fromEntries(entries);
 }
 
-async function extractWithVisionHelper(imageUrl: string, imageDataUrl: string): Promise<CharacterExtractResult> {
+async function extractWithVisionHelper(imageUrl: string, imageDataUrl: string, remoteContext: HelperContext): Promise<CharacterExtractResult> {
   const settingsResult = await settingsService.getSettings(userId);
   const local = settingsResult.settings.visionPromptHelper?.local;
   const provider = settingsResult.settings.visionPromptHelper?.provider;
 
-  if (provider !== 'local' || !local?.baseUrl || !local?.model) {
+  if (provider !== 'runpod' && (provider !== 'local' || !local?.baseUrl || !local?.model)) {
     throw new Error('Vision Prompt Helper provider is not configured for Character extraction');
   }
 
-  await ensureHelperMode('vision');
+  if (provider === 'local') await ensureHelperMode('vision');
 
   const imagePayload = imageDataUrl || imageUrl;
-  const response = await fetch(`${local.baseUrl.replace(/\/+$/, '')}/v1/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(local.apiKey ? { Authorization: `Bearer ${local.apiKey}` } : {}),
-    },
-    body: JSON.stringify({
-      model: local.model,
+  const completionBody = {
+      model: local?.model,
       temperature: 0.15,
       max_tokens: 1800,
       stream: false,
@@ -138,7 +134,16 @@ async function extractWithVisionHelper(imageUrl: string, imageDataUrl: string): 
           ]
         }
       ]
-    })
+    };
+  const response = provider === 'runpod'
+    ? await remoteResponse(completionBody,remoteContext,'characters-extract')
+    : await fetch(`${local?.baseUrl?.replace(/\/+$/, '')}/v1/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(local?.apiKey ? { Authorization: `Bearer ${local?.apiKey}` } : {}),
+    },
+    body: JSON.stringify(completionBody)
   });
 
   const data = await response.json() as OpenAIChatResponse;
@@ -179,7 +184,7 @@ async function POSTImpl(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'imageUrl or imageDataUrl is required' }, { status: 400 });
     }
 
-    const extracted = await extractWithVisionHelper(imageUrl, imageDataUrl);
+    const extracted = await extractWithVisionHelper(imageUrl, imageDataUrl, helperContext(request));
     return NextResponse.json({ success: true, extracted, provider: 'vision-helper' });
   } catch (error: any) {
     console.error('Failed to extract character:', error);

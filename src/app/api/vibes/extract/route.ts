@@ -1,3 +1,5 @@
+import { remoteResponse } from '@/lib/runpodHelper/response';
+import { helperContext, type HelperContext } from '@/lib/runpodHelper/client';
 import { withWorkspaceRoute } from '@/lib/workspaces/route';
 import { NextRequest, NextResponse } from 'next/server';
 import SettingsService from '@/lib/settingsService';
@@ -59,25 +61,19 @@ function normalizeConfidence(value: unknown): 'low' | 'medium' | 'high' {
   return 'medium';
 }
 
-async function extractWithPromptHelper(prompt: string) {
+async function extractWithPromptHelper(prompt: string, context: HelperContext) {
   const settingsResult = await settingsService.getSettings(userId);
   const local = settingsResult.settings.promptHelper?.local;
   const provider = settingsResult.settings.promptHelper?.provider;
 
-  if (provider !== 'local' || !local?.baseUrl || !local?.model) {
+  if (provider !== 'runpod' && (provider !== 'local' || !local?.baseUrl || !local?.model)) {
     throw new Error('Prompt Helper provider is not configured for Vibe extraction');
   }
 
-  await ensureHelperMode('text');
+  if (provider === 'local') await ensureHelperMode('text');
 
-  const response = await fetch(`${local.baseUrl.replace(/\/+$/, '')}/v1/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(local.apiKey ? { Authorization: `Bearer ${local.apiKey}` } : {}),
-    },
-    body: JSON.stringify({
-      model: local.model,
+  const completionBody = {
+      model: local?.model,
       temperature: 0.2,
       max_tokens: 500,
       stream: false,
@@ -115,7 +111,16 @@ async function extractWithPromptHelper(prompt: string) {
           ].join('\n')
         }
       ]
-    })
+    };
+  const response = provider === 'runpod'
+    ? await remoteResponse(completionBody,context,'vibe-extract')
+    : await fetch(`${local?.baseUrl?.replace(/\/+$/, '')}/v1/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(local?.apiKey ? { Authorization: `Bearer ${local?.apiKey}` } : {}),
+    },
+    body: JSON.stringify(completionBody)
   });
 
   const data = await response.json() as OpenAIChatResponse;
@@ -158,7 +163,7 @@ async function POSTImpl(request: NextRequest) {
     }
 
     try {
-      const extracted = await extractWithPromptHelper(prompt);
+      const extracted = await extractWithPromptHelper(prompt,helperContext(request));
       return NextResponse.json({ success: true, extracted, provider: 'prompt-helper' });
     } catch (providerError) {
       console.warn('Vibe extraction prompt-helper path failed, falling back to heuristic extraction:', providerError);

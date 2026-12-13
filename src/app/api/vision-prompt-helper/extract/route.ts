@@ -1,3 +1,4 @@
+import { helperContext } from '@/lib/runpodHelper/client';
 import { withWorkspaceRoute } from '@/lib/workspaces/route';
 import { NextRequest, NextResponse } from 'next/server';
 import SettingsService from '@/lib/settingsService';
@@ -20,8 +21,8 @@ async function POSTImpl(request: NextRequest) {
     }
 
     const settingsResult = await settingsService.getSettings(userId);
-    await ensureHelperMode('vision');
-    const provider = getVisionPromptHelperProvider((settingsResult.settings as any).visionPromptHelper || { provider: 'disabled' });
+    if (settingsResult.settings.visionPromptHelper?.provider === 'local') await ensureHelperMode('vision');
+    const provider = getVisionPromptHelperProvider((settingsResult.settings as any).visionPromptHelper || { provider: 'disabled' }, helperContext(request));
     const result = await provider.extractPrompt({ imageUrl, imageDataUrl, instruction, modelId });
 
     return NextResponse.json({ success: true, prompt: result.prompt });

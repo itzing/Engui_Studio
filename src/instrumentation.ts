@@ -4,6 +4,8 @@ export async function register() {
     return;
   }
 
+  const { startHelperSupervisor } = await import('@/lib/runpodHelper/client');
+  startHelperSupervisor();
   const { startRunPodSupervisor } = await import('@/lib/runpodSupervisor');
   startRunPodSupervisor();
   const { startWorkspaceDeletionWorker } = await import('@/lib/workspaces/deletion');

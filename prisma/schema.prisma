@@ -123,6 +123,7 @@ model UsageStats {
 }
 
 model Workspace {
+  helperRuns HelperRun[]
   id          String   @id @default(uuid())
   userId      String
   name        String
@@ -1452,4 +1453,31 @@ model TagModelPreview {
   @@unique([assetId, modelKey])
   @@index([workspaceId, status])
   @@map("tag_model_previews")
+}
+
+// Operational metadata plus encrypted responses only; never raw prompts/media/results.
+model HelperRun {
+  id String @id
+  workspaceId String
+  requestKey String
+  parentKey String
+  fingerprint String
+  attemptId String
+  endpointId String
+  storageIdentity String
+  remoteId String?
+  status String
+  errorCode String?
+  inputKey String?
+  responseEnvelope String?
+  cancelledAt DateTime?
+  cleanupDone Boolean @default(false)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  workspace Workspace @relation(fields: [workspaceId], references: [id])
+  @@unique([workspaceId, requestKey])
+  @@index([status, updatedAt])
+  @@index([workspaceId, parentKey])
+  @@map("helper_runs")
 }

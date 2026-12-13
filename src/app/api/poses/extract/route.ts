@@ -1,3 +1,5 @@
+import { remoteResponse } from '@/lib/runpodHelper/response';
+import { helperContext, type HelperContext } from '@/lib/runpodHelper/client';
 import { withWorkspaceRoute } from '@/lib/workspaces/route';
 import { NextRequest, NextResponse } from 'next/server';
 import SettingsService from '@/lib/settingsService';
@@ -173,26 +175,20 @@ function buildFallbackResult(): PoseExtractResult {
   return heuristicExtractPose('');
 }
 
-async function extractWithVisionHelper(imageUrl: string, imageDataUrl: string): Promise<PoseExtractResult> {
+async function extractWithVisionHelper(imageUrl: string, imageDataUrl: string, remoteContext: HelperContext): Promise<PoseExtractResult> {
   const settingsResult = await settingsService.getSettings(userId);
   const local = settingsResult.settings.visionPromptHelper?.local;
   const provider = settingsResult.settings.visionPromptHelper?.provider;
 
-  if (provider !== 'local' || !local?.baseUrl || !local?.model) {
+  if (provider !== 'runpod' && (provider !== 'local' || !local?.baseUrl || !local?.model)) {
     throw new Error('Vision Prompt Helper provider is not configured for Pose extraction');
   }
 
-  await ensureHelperMode('vision');
+  if (provider === 'local') await ensureHelperMode('vision');
 
   const imagePayload = imageDataUrl || imageUrl;
-  const response = await fetch(`${local.baseUrl.replace(/\/+$/, '')}/v1/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(local.apiKey ? { Authorization: `Bearer ${local.apiKey}` } : {}),
-    },
-    body: JSON.stringify({
-      model: local.model,
+  const completionBody = {
+      model: local?.model,
       temperature: 0.1,
       max_tokens: 1400,
       stream: false,
@@ -222,7 +218,16 @@ async function extractWithVisionHelper(imageUrl: string, imageDataUrl: string): 
           ]
         }
       ]
-    })
+    };
+  const response = provider === 'runpod'
+    ? await remoteResponse(completionBody,remoteContext,'poses-extract')
+    : await fetch(`${local?.baseUrl?.replace(/\/+$/, '')}/v1/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(local?.apiKey ? { Authorization: `Bearer ${local?.apiKey}` } : {}),
+    },
+    body: JSON.stringify(completionBody)
   });
 
   const data = await response.json() as OpenAIChatResponse;
@@ -270,7 +275,7 @@ async function POSTImpl(request: NextRequest) {
     }
 
     try {
-      const extracted = await extractWithVisionHelper(imageUrl, imageDataUrl);
+      const extracted = await extractWithVisionHelper(imageUrl, imageDataUrl, helperContext(request));
       return NextResponse.json({ success: true, extracted, provider: 'vision-helper' });
     } catch (providerError) {
       console.warn('Pose extraction vision-helper path failed, falling back to heuristic extraction:', providerError);

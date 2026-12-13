@@ -32,7 +32,7 @@ export default function ImageVibeControls(props: Props) {
   const context = JSON.stringify([props.scopeKey, props.sourceKey, props.prompt]);
   const latest = useRef({ context, props });
   latest.current = { context, props };
-  const configured = settings.promptHelper?.provider === 'local'
+  const configured = settings.promptHelper?.provider === 'runpod' ? !!settings.runpod.endpoints['qwen3-vl-helper'] : settings.promptHelper?.provider === 'local'
     && !!settings.promptHelper.local?.baseUrl?.trim() && !!settings.promptHelper.local?.model?.trim();
 
   useEffect(() => {

@@ -50,7 +50,7 @@ interface UIConfig {
 }
 
 interface PromptHelperConfig {
-  provider?: 'disabled' | 'local';
+  provider?: 'disabled' | 'local' | 'runpod';
   local?: {
     baseUrl?: string;
     model?: string;
@@ -73,6 +73,7 @@ interface RunPodConfig {
     'wan-animate': string; // WAN Animate endpoint 추가
     'infinite-talk': string; // Infinite Talk endpoint 추가
     upscale: string; // Upscale endpoint
+    'qwen3-vl-helper'?: string;
     'qwen-image-edit-maskflow'?: string; // MCP-only secure masked editing
     'qwen-image-edit': string; // Qwen Image Edit endpoint 추가
     'z-image': string; // Z-Image endpoint 추가
@@ -147,12 +148,7 @@ class SettingsService {
       });
 
       logger.emoji.stats(`Found ${userSettings.length} settings for user ${userId}`);
-      logger.emoji.search('Raw database settings:', userSettings.map(s => ({
-        serviceName: s.serviceName,
-        configKey: s.configKey,
-        configValue: s.configValue?.substring(0, 30) + '...',
-        isEncrypted: s.isEncrypted
-      })));
+
 
       const settings: any = {
         runpod: {
@@ -234,7 +230,6 @@ class SettingsService {
         }
       };
 
-      logger.emoji.testing('Initial settings structure:', JSON.stringify(settings, null, 2));
 
       let decryptionErrors = 0;
       let successfulDecryptions = 0;
@@ -246,7 +241,6 @@ class SettingsService {
             ? this.encryption.decrypt(setting.configValue)
             : setting.configValue;
 
-          logger.emoji.testing(`Processing setting: ${setting.serviceName}.${setting.configKey} = ${value.substring(0, 20)}...`);
 
           // 올바른 중첩 구조로 데이터 배치
           if (setting.serviceName === 'runpod') {
@@ -254,7 +248,7 @@ class SettingsService {
               settings.runpod.apiKey = value;
             } else if (setting.configKey.startsWith('endpoints.')) {
               const endpointType = setting.configKey.split('.')[1];
-              if (endpointType && ['image', 'video', 'multitalk', 'flux-kontext', 'flux-krea', 'wan22', 'wan22-t2v', 'wan-animate', 'infinite-talk', 'upscale', 'qwen-image-edit', 'qwen-image-edit-maskflow', 'z-image', 'krea2-turbo', 'onetoall', 'video-upscale', 'ltx2'].includes(endpointType)) {
+              if (endpointType && ['image', 'video', 'multitalk', 'flux-kontext', 'flux-krea', 'wan22', 'wan22-t2v', 'wan-animate', 'infinite-talk', 'upscale', 'qwen-image-edit', 'qwen-image-edit-maskflow', 'qwen3-vl-helper', 'z-image', 'krea2-turbo', 'onetoall', 'video-upscale', 'ltx2'].includes(endpointType)) {
                 settings.runpod.endpoints[endpointType as keyof typeof settings.runpod.endpoints] = value;
               }
             } else if (setting.configKey === 'generateTimeout') {
@@ -292,7 +286,7 @@ class SettingsService {
             }
           } else if (setting.serviceName === 'promptHelper') {
             if (setting.configKey === 'provider') {
-              settings.promptHelper.provider = value === 'local' ? 'local' : 'disabled';
+              settings.promptHelper.provider = value === 'local' || value === 'runpod' ? value : 'disabled';
             } else if (setting.configKey === 'local.baseUrl') {
               settings.promptHelper.local.baseUrl = value;
             } else if (setting.configKey === 'local.model') {
@@ -302,7 +296,7 @@ class SettingsService {
             }
           } else if (setting.serviceName === 'visionPromptHelper') {
             if (setting.configKey === 'provider') {
-              settings.visionPromptHelper.provider = value === 'local' ? 'local' : 'disabled';
+              settings.visionPromptHelper.provider = value === 'local' || value === 'runpod' ? value : 'disabled';
             } else if (setting.configKey === 'local.baseUrl') {
               settings.visionPromptHelper.local.baseUrl = value;
             } else if (setting.configKey === 'local.model') {
@@ -361,7 +355,6 @@ class SettingsService {
         console.warn(`⚠️  ${decryptionErrors} settings failed to decrypt. Consider clearing the database to start fresh.`);
       }
 
-      logger.emoji.testing('Final restored settings:', JSON.stringify(settings, null, 2));
 
       // Calculate status
       const status = this.calculateStatus(settings);
@@ -661,8 +654,17 @@ class SettingsService {
         }
       });
 
+      // Validate every transport change before writing any settings.
+      const writes = flatSettings.filter(setting => !(/(?:apiKey|fieldEncKeyB64|secretAccessKey|accessKeyId)$/.test(setting.configKey) && setting.configValue.includes('*')));
+      const transportWrites = writes.filter(setting => setting.serviceName === 's3' || (setting.serviceName === 'runpod' && ['apiKey','fieldEncKeyB64'].includes(setting.configKey)));
+      if (transportWrites.length && await prisma.helperRun.count({where:{OR:[{cleanupDone:false},{status:{in:['preparing','submitting','submitted','cancel_requested','submission_unknown']}}]}})) {
+        for (const setting of transportWrites) {
+          const old = await this.getDecryptedSetting(userId,setting.serviceName,setting.configKey);
+          if (old !== setting.configValue) throw new Error('Wait for RunPod Helper jobs and cleanup before changing transport settings.');
+        }
+      }
       // Save each setting using upsert
-      for (const setting of flatSettings) {
+      for (const setting of writes) {
         const configValue = setting.isEncrypted
           ? this.encryption.encrypt(setting.configValue)
           : setting.configValue;
@@ -854,15 +856,15 @@ class SettingsService {
 
   // Mask sensitive data for display
   maskSensitiveData(settings: Partial<ServiceConfig>): Partial<ServiceConfig> {
-    const masked = { ...settings };
+    const masked = structuredClone(settings);
 
     // Mask RunPod API key
     if (masked.runpod?.apiKey) {
-      masked.runpod.apiKey = this.encryption.maskSensitiveData(masked.runpod.apiKey);
+      masked.runpod.apiKey = '********';
     }
 
     if (masked.runpod?.fieldEncKeyB64) {
-      masked.runpod.fieldEncKeyB64 = this.encryption.maskSensitiveData(masked.runpod.fieldEncKeyB64);
+      masked.runpod.fieldEncKeyB64 = '********';
     }
 
     // Mask Eleven Labs API key
@@ -876,9 +878,10 @@ class SettingsService {
     }
 
     if (masked.promptHelper?.local?.apiKey) {
-      masked.promptHelper.local.apiKey = this.encryption.maskSensitiveData(masked.promptHelper.local.apiKey);
+      masked.promptHelper.local.apiKey = '********';
     }
 
+    if (masked.visionPromptHelper?.local?.apiKey) masked.visionPromptHelper.local.apiKey = '********';
     return masked;
   }
 }

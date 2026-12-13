@@ -256,7 +256,7 @@ export class LocalPromptHelperProvider implements PromptHelperProvider {
   private readonly model: string;
   private readonly apiKey?: string;
 
-  constructor(settings: PromptHelperSettings['local']) {
+  constructor(settings: PromptHelperSettings['local'], private readonly transport?: (body: Record<string, unknown>) => Promise<OpenAIChatResponse>) {
     if (!settings?.baseUrl?.trim()) {
       throw new Error('Prompt Helper local baseUrl is required');
     }
@@ -291,13 +291,7 @@ export class LocalPromptHelperProvider implements PromptHelperProvider {
     const { systemPrompt, userMessage } = buildPromptHelperMessages(request);
     const temperature = resolvePromptHelperTemperature(request);
 
-    const response = await fetch(`${this.baseUrl}/v1/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}),
-      },
-      body: JSON.stringify({
+    const body = {
         model: this.model,
         temperature,
         max_tokens: 8000,
@@ -312,8 +306,13 @@ export class LocalPromptHelperProvider implements PromptHelperProvider {
             content: userMessage
           }
         ]
-      })
-    });
+      };
+    const response = this.transport
+      ? { ok: true, status: 200, json: () => this.transport!(body) }
+      : await fetch(`${this.baseUrl}/v1/chat/completions`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}) },
+          body: JSON.stringify(body),
+        });
 
     const data = await response.json() as OpenAIChatResponse;
     const choice = data?.choices?.[0];

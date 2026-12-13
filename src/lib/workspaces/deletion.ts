@@ -49,6 +49,8 @@ export async function beginWorkspaceDeletion(id: string, confirmName: string) {
   });
 }
 async function drainProviderJobs(id: string): Promise<boolean> {
+  const { drainWorkspaceHelpers } = await import('@/lib/runpodHelper/client');
+  if (!await drainWorkspaceHelpers(id)) return false;
   const uncertain = await prisma.mcpGenerationVariant.count({ where: { workspaceId: id, state: { in: ['submitting', 'submission_unknown'] } } });
   if (uncertain) throw new WorkspaceError('MCP dispatch acceptance must be reconciled before workspace deletion can finish.', 409);
   if (await prisma.cardBatchTask.count({ where: { workspaceId: id, state: { in: ['submitting', 'submission_unknown'] } } })) throw new WorkspaceError('Card batch dispatch acceptance must be reconciled before deletion can finish.', 409);

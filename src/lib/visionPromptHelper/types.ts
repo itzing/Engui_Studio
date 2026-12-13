@@ -1,4 +1,4 @@
-export type VisionPromptHelperProviderType = 'disabled' | 'local';
+export type VisionPromptHelperProviderType = 'disabled' | 'local' | 'runpod';
 
 export interface VisionPromptHelperSettings {
   provider?: VisionPromptHelperProviderType;

@@ -16,7 +16,7 @@ export const PREVIEW_ERRORS: Record<string, string> = {
   EMPTY_DICTIONARY: 'Add or enable tags in this workspace’s dictionary first.',
   BUSY: 'Another tag test is running. Please try again when it finishes.',
   MEDIA_UNAVAILABLE: 'The local image or video cover is unavailable. No video frames were read.',
-  MODEL_UNAVAILABLE: 'The local vision model is unavailable. Please try again.',
+  MODEL_UNAVAILABLE: 'The selected vision model is unavailable. Please try again.',
   MODEL_DISABLED: 'Enable the local Vision Prompt Helper in Settings first.',
   INVALID_OUTPUT: 'The model did not return valid tag decisions. Please retry.',
   INPUT_TOO_LARGE: 'The test allows up to 100 enabled tags and 8000 saved-prompt characters (video and source image combined).',

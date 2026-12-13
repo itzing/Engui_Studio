@@ -27,7 +27,7 @@ describe('mobile manual model comparison',()=>{
    pick(1);expect(fetchMock).toHaveBeenCalledTimes(1);
    fetchMock.mockResolvedValueOnce(json([{...completed,status:'queued',result:null},{...second(),status:'queued',result:null}]));
    fireEvent.click(screen.getByRole('button',{name:'Compare selected (2)'}));
-   await screen.findByText(/Testing with the local models/);
+   await screen.findByText(/Testing the selected models/);
    const payload=JSON.parse(fetchMock.mock.calls[1][1].body);expect(Object.keys(payload)).toEqual(['requestKey','modelIds']);expect(payload.modelIds).toEqual([models[0].id,models[1].id]);
    expect(screen.queryByText('Save tags')).not.toBeInTheDocument();
  });
@@ -60,7 +60,7 @@ describe('mobile manual model comparison',()=>{
  });
  it('shows sanitized API errors without raw server text',async()=>{
    mount();await ready();fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({success:false,code:'MODEL_UNAVAILABLE',error:'PRIVATE_SYNTHETIC_RESPONSE'}),{status:503}));
-   fireEvent.click(screen.getByRole('button',{name:'Test tags'}));await screen.findByText(/local vision model is unavailable/);expect(screen.queryByText('PRIVATE_SYNTHETIC_RESPONSE')).not.toBeInTheDocument();
+   fireEvent.click(screen.getByRole('button',{name:'Test tags'}));await screen.findByText(/selected vision model is unavailable/);expect(screen.queryByText('PRIVATE_SYNTHETIC_RESPONSE')).not.toBeInTheDocument();
  });
  it('discards late results after a workspace switch',async()=>{
    let release!:(r:Response)=>void;fetchMock.mockReturnValueOnce(new Promise<Response>(resolve=>{release=resolve;}));const view=mount();
@@ -72,6 +72,12 @@ describe('mobile manual model comparison',()=>{
    await screen.findByText(/Connection lost/);const first=JSON.parse(fetchMock.mock.calls[1][1].body).requestKey;
    fetchMock.mockResolvedValueOnce(json([completed]));fireEvent.click(screen.getByRole('button',{name:'Test tags'}));fireEvent.click(screen.getByRole('button',{name:'Test tags'}));
    await screen.findByText('2 matched tags');expect(fetchMock.mock.calls.filter(c=>c[1]?.method==='POST')).toHaveLength(2);expect(JSON.parse(fetchMock.mock.calls[2][1].body).requestKey).toBe(first);
+ });
+ it('offers the cloud model without starting inference and preserves local comparison',async()=>{
+   mount();await ready();const cloud=models.findIndex(model=>model.id==='qwen3-vl-32b-runpod');expect(cloud).toBeGreaterThan(0);pick(cloud);
+   expect(screen.getByText(/RunPod is billed/)).toBeInTheDocument();expect(fetchMock).toHaveBeenCalledTimes(1);
+   fetchMock.mockResolvedValueOnce(json());fireEvent.click(screen.getByRole('button',{name:'Compare selected (2)'}));await waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(2));
+   expect(JSON.parse(fetchMock.mock.calls[1][1].body).modelIds).toEqual([DEFAULT_TAG_MODEL,'qwen3-vl-32b-runpod']);
  });
  it('disables submission when no model is selected',async()=>{mount();await ready();pick(0);expect(screen.getByRole('button',{name:'Test tags'})).toBeDisabled();});
 });

@@ -96,7 +96,8 @@ function Preview({ assetId, workspaceId }: { assetId: string; workspaceId: strin
       <Link href="/m/gallery/tags" className="self-center text-sm underline">Tag dictionary</Link>
     </div>
     <p className="text-xs text-muted-foreground">Models run one at a time. Results are saved separately for each model.</p>
-    {loading || runningRow ? <p role="status" className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" />{loading ? 'Loading test status…' : 'Testing with the local models. You can leave and return.'}</p> : null}
+    {selected.includes('qwen3-vl-32b-runpod') ? <p className="text-xs text-muted-foreground">RunPod is billed while its worker is active, including startup. Local models remain available.</p> : null}
+    {loading || runningRow ? <p role="status" className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" />{loading ? 'Loading test status…' : 'Testing the selected models. You can leave and return.'}</p> : null}
     {error || refreshError ? <p role="alert" className="text-sm text-red-400">{error || refreshError}</p> : null}
     <div className="space-y-2">
       {models.map((model, index) => {

@@ -1,3 +1,5 @@
+import { remoteResponse } from '@/lib/runpodHelper/response';
+import { helperContext } from '@/lib/runpodHelper/client';
 import { NextRequest, NextResponse } from 'next/server';
 import SettingsService from '@/lib/settingsService';
 import { ensureHelperMode } from '@/lib/helperMode';
@@ -19,16 +21,13 @@ async function POSTImpl(request: NextRequest) {
     const { settings } = await settingsService.getSettings('user-with-settings');
     const helper = settings.promptHelper;
     const local = helper?.local;
-    if (helper?.provider !== 'local' || !local?.baseUrl?.trim() || !local?.model?.trim()) {
+    const remote = helper?.provider === 'runpod';
+    if (!remote && (helper?.provider !== 'local' || !local?.baseUrl?.trim() || !local?.model?.trim())) {
       return NextResponse.json({ success: false, error: 'Configure Prompt Helper in Settings to strip a vibe' }, { status: 400 });
     }
-    await ensureHelperMode('text');
-    const response = await fetch(`${local.baseUrl.replace(/\/+$/, '')}/v1/chat/completions`, {
-      method: 'POST',
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(120000)]),
-      headers: { 'Content-Type': 'application/json', ...(local.apiKey ? { Authorization: `Bearer ${local.apiKey}` } : {}) },
-      body: JSON.stringify({
-        model: local.model,
+    if (!remote) await ensureHelperMode('text');
+    const completionBody = {
+        model: local?.model,
         temperature: 0.1,
         max_tokens: 8000,
         stream: false,
@@ -36,7 +35,14 @@ async function POSTImpl(request: NextRequest) {
           { role: 'system', content: STRIP_VIBE_INSTRUCTION },
           { role: 'user', content: JSON.stringify({ prompt }) },
         ],
-      }),
+      };
+    const response = remote
+      ? await remoteResponse(completionBody,helperContext(request),'vibe-strip')
+      : await fetch(`${local?.baseUrl?.replace(/\/+$/, '')}/v1/chat/completions`, {
+      method: 'POST',
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(120000)]),
+      headers: { 'Content-Type': 'application/json', ...(local?.apiKey ? { Authorization: `Bearer ${local?.apiKey}` } : {}) },
+      body: JSON.stringify(completionBody),
     });
     if (!response.ok) throw new Error('Prompt Helper could not clean the prompt. Try again.');
     const data = await response.json();

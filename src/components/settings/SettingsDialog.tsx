@@ -246,7 +246,7 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
         }));
     };
 
-    const updatePromptHelperProvider = (value: 'disabled' | 'local') => {
+    const updatePromptHelperProvider = (value: 'disabled' | 'local' | 'runpod') => {
         setFormData(prev => ({
             ...prev,
             promptHelper: {
@@ -301,7 +301,7 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
         }
     };
 
-    const updateVisionPromptHelperProvider = (value: 'disabled' | 'local') => {
+    const updateVisionPromptHelperProvider = (value: 'disabled' | 'local' | 'runpod') => {
         setFormData(prev => ({
             ...prev,
             visionPromptHelper: {
@@ -679,7 +679,7 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
                                                 type="button"
                                                 variant="outline"
                                                 onClick={handleTestPromptHelper}
-                                                disabled={isTestingPromptHelper || formData.promptHelper?.provider !== 'local'}
+                                                disabled={isTestingPromptHelper || !['local','runpod'].includes(formData.promptHelper?.provider || '')}
                                             >
                                                 {isTestingPromptHelper ? (
                                                     <span className="inline-flex items-center gap-2">
@@ -694,13 +694,22 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
                                             <Label>Provider</Label>
                                             <select
                                                 value={formData.promptHelper?.provider || 'disabled'}
-                                                onChange={(e) => updatePromptHelperProvider(e.target.value as 'disabled' | 'local')}
+                                                onChange={(e) => updatePromptHelperProvider(e.target.value as 'disabled' | 'local' | 'runpod')}
                                                 className="w-full px-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
                                             >
                                                 <option value="disabled">Disabled</option>
                                                 <option value="local">Local</option>
+                                                <option value="runpod">RunPod — Qwen3 VL 32B</option>
                                             </select>
                                         </div>
+
+                                        {formData.promptHelper?.provider === 'runpod' && (
+                                            <div className="space-y-2 rounded-md border border-border p-3">
+                                                <Label>Qwen3 Helper endpoint ID</Label>
+                                                <Input value={formData.runpod.endpoints['qwen3-vl-helper'] || ''} onChange={(e) => setFormData(prev => ({ ...prev, runpod: { ...prev.runpod, endpoints: { ...prev.runpod.endpoints, 'qwen3-vl-helper': e.target.value.trim() } } }))} placeholder="RunPod endpoint ID" />
+                                                <p className="text-xs text-muted-foreground">Shared by Text and Vision Helper. Uses the saved RunPod key and encrypted transport. Test checks connectivity without running inference. Local settings are retained; there is no automatic paid fallback.</p>
+                                            </div>
+                                        )}
 
                                         {formData.promptHelper?.provider === 'local' && (
                                             <div className="grid grid-cols-1 gap-4 rounded-md border border-border/60 bg-muted/20 p-3">
@@ -738,13 +747,13 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
                                         <div className="flex items-center justify-between gap-4">
                                             <div>
                                                 <h4 className="text-sm font-medium">Vision Prompt Helper</h4>
-                                                <p className="text-xs text-muted-foreground">Separate local multimodal model settings for image to prompt extraction.</p>
+                                                <p className="text-xs text-muted-foreground">Choose a local or protected RunPod model for image to prompt extraction.</p>
                                             </div>
                                             <Button
                                                 type="button"
                                                 variant="outline"
                                                 onClick={handleTestVisionPromptHelper}
-                                                disabled={isTestingVisionPromptHelper || formData.visionPromptHelper?.provider !== 'local'}
+                                                disabled={isTestingVisionPromptHelper || !['local','runpod'].includes(formData.visionPromptHelper?.provider || '')}
                                             >
                                                 {isTestingVisionPromptHelper ? (
                                                     <span className="inline-flex items-center gap-2">
@@ -759,13 +768,22 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
                                             <Label>Provider</Label>
                                             <select
                                                 value={formData.visionPromptHelper?.provider || 'disabled'}
-                                                onChange={(e) => updateVisionPromptHelperProvider(e.target.value as 'disabled' | 'local')}
+                                                onChange={(e) => updateVisionPromptHelperProvider(e.target.value as 'disabled' | 'local' | 'runpod')}
                                                 className="w-full px-3 py-2 bg-background border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
                                             >
                                                 <option value="disabled">Disabled</option>
                                                 <option value="local">Local</option>
+                                                <option value="runpod">RunPod — Qwen3 VL 32B</option>
                                             </select>
                                         </div>
+
+                                        {formData.visionPromptHelper?.provider === 'runpod' && (
+                                            <div className="space-y-2 rounded-md border border-border p-3">
+                                                <Label>Qwen3 Helper endpoint ID</Label>
+                                                <Input value={formData.runpod.endpoints['qwen3-vl-helper'] || ''} onChange={(e) => setFormData(prev => ({ ...prev, runpod: { ...prev.runpod, endpoints: { ...prev.runpod.endpoints, 'qwen3-vl-helper': e.target.value.trim() } } }))} placeholder="RunPod endpoint ID" />
+                                                <p className="text-xs text-muted-foreground">Shared by Text and Vision Helper. Uses the saved RunPod key and encrypted transport. Test checks connectivity without running inference. Local settings are retained; there is no automatic paid fallback.</p>
+                                            </div>
+                                        )}
 
                                         {formData.visionPromptHelper?.provider === 'local' && (
                                             <div className="grid grid-cols-1 gap-4 rounded-md border border-border/60 bg-muted/20 p-3">

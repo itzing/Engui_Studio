@@ -1,3 +1,4 @@
+import { cancelHelperGroup } from '@/lib/runpodHelper/client';
 import { randomUUID } from 'node:crypto';
 import type { TagModelPreview as TagPreview } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -36,6 +37,7 @@ async function recover(rows: TagPreview[]) {
   return Promise.all(rows.map(async row => {
     const age = Date.now() - (row.startedAt || row.createdAt).getTime();
     if (pendingStatuses.includes(row.status) && (row.instanceId !== runtime.instance || age > MAX_RUN_MS * (row.status === 'queued' ? TAG_MODELS.length : 1) + 30_000)) {
+      if (row.modelKey === 'qwen3-vl-32b-runpod') await cancelHelperGroup(row.workspaceId,row.id);
       await prisma.tagModelPreview.updateMany({ where: { id: row.id, status: { in: pendingStatuses } }, data: { status: 'failed', errorCode: 'INTERRUPTED' } });
       return { ...row, status: 'failed', errorCode: 'INTERRUPTED' };
     }
@@ -69,13 +71,13 @@ async function execute(rows: TagPreview[], asset: PreviewAsset, tags: TagDefinit
           const updated = await prisma.tagModelPreview.updateMany({ where: { id: row.id, status: 'queued' }, data: { status: 'running', startedAt: new Date() } });
           if (!updated.count) continue;
           const signal = controller.signal; signal.throwIfAborted();
-          const config = configs.get(row.modelKey)!;
+          const config = { ...configs.get(row.modelKey)!, context: { requestKey: row.id, signal } };
           const visualTags = tags.filter(tag => tag.source !== 'prompt');
           const promptTags = tags.filter(tag => tag.source !== 'visual');
           const prompt = savedPrompt(asset);
           const image = visualTags.length ? await previewImage(asset.type === 'video' ? asset.thumbnailUrl || '' : asset.originalUrl) : undefined;
           signal.throwIfAborted();
-          if (visualTags.length || (promptTags.length && prompt)) {
+          if (config.provider !== 'runpod' && (visualTags.length || (promptTags.length && prompt))) {
             const loadStart = Date.now(); await prepareVision(signal); await loadVisionModel(config, signal); loadMs = Date.now() - loadStart;
           }
           signal.throwIfAborted();
@@ -136,6 +138,8 @@ export async function cancelTagPreview(assetId: string, id: string) {
   const row = await prisma.tagModelPreview.findFirst({ where: { assetId, workspaceId, id } });
   if (!row) throw new PreviewError('NOT_FOUND', 404);
   if (pendingStatuses.includes(row.status) && row.comparisonId) {
+    const remoteRows = await prisma.tagModelPreview.findMany({ where: { assetId,workspaceId,comparisonId:row.comparisonId,modelKey:'qwen3-vl-32b-runpod' },select:{id:true} });
+    for (const remote of remoteRows) await cancelHelperGroup(workspaceId,remote.id);
     if (runtime.active?.comparisonId === row.comparisonId) runtime.active.controller.abort('CANCELLED');
     await prisma.tagModelPreview.updateMany({ where: { assetId, workspaceId, comparisonId: row.comparisonId, status: { in: pendingStatuses } }, data: { status: 'cancelled', errorCode: null } });
   }

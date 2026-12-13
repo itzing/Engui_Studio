@@ -652,9 +652,9 @@ export function useImageCreateState() {
     return items;
   }, [basicParameters, heightParameter, parameterValues, widthParameter]);
 
-  const isPromptHelperConfigured = settings.promptHelper?.provider === 'local'
-    && !!settings.promptHelper?.local?.baseUrl?.trim()
-    && !!settings.promptHelper?.local?.model?.trim();
+  const isPromptHelperConfigured = settings.promptHelper?.provider === 'runpod'
+    ? !!settings.runpod.endpoints['qwen3-vl-helper']
+    : settings.promptHelper?.provider === 'local' && !!settings.promptHelper.local?.baseUrl?.trim() && !!settings.promptHelper.local?.model?.trim();
 
   const controlNetEnabled = parameterValues.use_controlnet === true;
   const supportsControlNet = !!currentModel?.parameters.some((param) => param.name === 'use_controlnet');

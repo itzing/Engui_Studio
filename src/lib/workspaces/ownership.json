@@ -6850,5 +6850,21 @@
     ],
     "parent": null,
     "operational": false
+  },
+  "HelperRun": {
+    "table": "helper_runs",
+    "owned": true,
+    "parent": null,
+    "operational": true,
+    "fields": [],
+    "relations": [
+      {
+        "field": "workspace",
+        "model": "Workspace",
+        "fields": [
+          "workspaceId"
+        ]
+      }
+    ]
   }
 }

@@ -145,6 +145,15 @@ describe('manual mobile tag preview with synthetic data', () => {
    const other=data.previews.find((p:any)=>p.modelKey==='gemma4-e2b-qat');
    await start();await settle();const next=await (await call('GET')).json();expect(next.previews).toHaveLength(4);expect(next.previews.find((p:any)=>p.modelKey==='gemma4-e2b-qat')).toEqual(other);
  });
+ it('runs cloud comparisons without starting or switching the local GPU service',async()=>{
+   mocks.config.mockResolvedValue({provider:'runpod',baseUrl:'',model:'synthetic-cloud',apiKey:''});
+   const before=await db.galleryAsset.findUnique({where:{id:'asset-a'}});
+   expect((await call('POST','asset-a',{requestKey:randomUUID(),modelIds:['qwen3-vl-32b-runpod']})).status).toBe(202);await settle();
+   expect(mocks.prepare).not.toHaveBeenCalled();expect(mocks.load).not.toHaveBeenCalled();expect(mocks.recognize).toHaveBeenCalledTimes(2);
+   expect(mocks.recognize.mock.calls[0][0].context.requestKey).toBeTruthy();
+   expect(await db.galleryAsset.findUnique({where:{id:'asset-a'}})).toEqual(before);
+   expect((await (await call('GET')).json()).previews[0].status).toBe('completed');
+ });
  it('rejects retired, unknown, duplicate and changed retry model selections',async()=>{
    for (const modelIds of [['unknown'],['qwen35-2b-heretic'],['gemma4-e2b-qat','gemma4-e2b-qat'],[]]) expect((await call('POST','asset-a',{requestKey:randomUUID(),modelIds})).status).toBe(400);
    expect(mocks.prepare).not.toHaveBeenCalled();expect(await db.tagModelPreview.count()).toBe(0);

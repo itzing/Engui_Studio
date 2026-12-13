@@ -27,7 +27,8 @@ async function POSTImpl(request: NextRequest) {
     console.log(`🧪 Testing ${service} connection...`);
 
     if (service === 'runpod') {
-      const runpodApiKey = typeof apiKey === 'string' ? apiKey.trim() : '';
+      let runpodApiKey = typeof apiKey === 'string' ? apiKey.trim() : '';
+      if (runpodApiKey.includes('*')) runpodApiKey = await settingsService.getDecryptedSetting('user-with-settings','runpod','apiKey') || '';
       const runpodEndpointId = typeof endpointId === 'string' ? endpointId.trim() : '';
       if (!runpodApiKey || !runpodEndpointId) {
         return NextResponse.json({ error: 'API key and endpoint ID are required' }, { status: 400 });

@@ -1,3 +1,4 @@
+import { helperContext } from '@/lib/runpodHelper/client';
 import { withWorkspaceRoute } from '@/lib/workspaces/route';
 import { NextRequest, NextResponse } from 'next/server';
 import SettingsService from '@/lib/settingsService';
@@ -32,8 +33,8 @@ async function POSTImpl(request: NextRequest) {
     }
 
     const settingsResult = await settingsService.getSettings(userId);
-    await ensureHelperMode('text');
-    const provider = getPromptHelperProvider(settingsResult.settings.promptHelper || { provider: 'disabled' });
+    if (settingsResult.settings.promptHelper?.provider === 'local') await ensureHelperMode('text');
+    const provider = getPromptHelperProvider(settingsResult.settings.promptHelper || { provider: 'disabled' }, helperContext(request));
     const result = await provider.improve({ prompt, negativePrompt, instruction, modelId, helperProfile, width, height, frameCount, durationSeconds, fps });
 
     return new NextResponse(result.improvedPrompt, {

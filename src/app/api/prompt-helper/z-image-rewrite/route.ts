@@ -1,3 +1,5 @@
+import { remoteResponse } from '@/lib/runpodHelper/response';
+import { helperContext } from '@/lib/runpodHelper/client';
 import { withWorkspaceRoute } from '@/lib/workspaces/route';
 import { NextRequest, NextResponse } from 'next/server';
 import SettingsService from '@/lib/settingsService';
@@ -96,8 +98,9 @@ async function POSTImpl(request: NextRequest) {
 
     const settingsResult = await settingsService.getSettings(userId);
     const local = settingsResult.settings.promptHelper?.local;
+    const remote = settingsResult.settings.promptHelper?.provider === 'runpod';
 
-    if (settingsResult.settings.promptHelper?.provider !== 'local') {
+    if (!remote && settingsResult.settings.promptHelper?.provider !== 'local') {
       return new NextResponse('Prompt Helper provider is disabled', { status: 400, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     }
 
@@ -105,19 +108,13 @@ async function POSTImpl(request: NextRequest) {
     const model = local?.model?.trim();
     const apiKey = local?.apiKey?.trim();
 
-    if (!baseUrl || !model) {
+    if (!remote && (!baseUrl || !model)) {
       return new NextResponse('Prompt Helper local baseUrl and model are required', { status: 400, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     }
 
-    await ensureHelperMode('text');
+    if (!remote) await ensureHelperMode('text');
 
-    const response = await fetch(`${normalizeBaseUrl(baseUrl)}/v1/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-      },
-      body: JSON.stringify({
+    const completionBody = {
         model,
         temperature: 0.15,
         max_tokens: 8000,
@@ -126,7 +123,16 @@ async function POSTImpl(request: NextRequest) {
           { role: 'system', content: systemPrompt },
           { role: 'user', content: buildUserMessage(prompt) },
         ],
-      }),
+      };
+    const response = remote
+      ? await remoteResponse(completionBody,helperContext(request),'prompt-helper-z-image-rewrite')
+      : await fetch(`${normalizeBaseUrl(baseUrl || '')}/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+      },
+      body: JSON.stringify(completionBody),
     });
 
     const data = await response.json() as OpenAIChatResponse;

@@ -191,8 +191,8 @@ function validateSettings(settings: any): string | null {
   }
 
   if (settings.promptHelper) {
-    if (settings.promptHelper.provider !== undefined && !['disabled', 'local'].includes(settings.promptHelper.provider)) {
-      return 'Prompt Helper provider must be disabled or local';
+    if (settings.promptHelper.provider !== undefined && !['disabled', 'local', 'runpod'].includes(settings.promptHelper.provider)) {
+      return 'Prompt Helper provider must be disabled, local or runpod';
     }
 
     if (settings.promptHelper.local) {
@@ -212,8 +212,8 @@ function validateSettings(settings: any): string | null {
 
   if ((settings as any).visionPromptHelper) {
     const visionPromptHelper = (settings as any).visionPromptHelper;
-    if (visionPromptHelper.provider !== undefined && !['disabled', 'local'].includes(visionPromptHelper.provider)) {
-      return 'Vision Prompt Helper provider must be disabled or local';
+    if (visionPromptHelper.provider !== undefined && !['disabled', 'local', 'runpod'].includes(visionPromptHelper.provider)) {
+      return 'Vision Prompt Helper provider must be disabled, local or runpod';
     }
 
     if (visionPromptHelper.local) {

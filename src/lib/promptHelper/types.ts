@@ -1,4 +1,4 @@
-export type PromptHelperProviderType = 'disabled' | 'local';
+export type PromptHelperProviderType = 'disabled' | 'local' | 'runpod';
 export type PromptHelperProfile = 'default' | 'wan22-video';
 
 export interface PromptHelperSettings {

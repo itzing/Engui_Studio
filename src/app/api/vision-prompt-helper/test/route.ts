@@ -22,7 +22,8 @@ async function POSTImpl(request: NextRequest) {
       },
     };
 
-    await ensureHelperMode('vision');
+    if (effectiveSettings.local?.apiKey?.includes('*')) effectiveSettings.local.apiKey = savedSettings.settings.visionPromptHelper?.local?.apiKey;
+    if (effectiveSettings.provider === 'local') await ensureHelperMode('vision');
     const provider = getVisionPromptHelperProvider(effectiveSettings);
     await provider.testConnection();
 

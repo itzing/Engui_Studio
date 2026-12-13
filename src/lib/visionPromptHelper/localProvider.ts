@@ -82,7 +82,7 @@ export class LocalVisionPromptHelperProvider implements VisionPromptHelperProvid
   private readonly model: string;
   private readonly apiKey?: string;
 
-  constructor(settings: VisionPromptHelperSettings['local']) {
+  constructor(settings: VisionPromptHelperSettings['local'], private readonly transport?: (body: Record<string, unknown>) => Promise<OpenAIChatResponse>) {
     if (!settings?.baseUrl?.trim()) throw new Error('Vision Prompt Helper local baseUrl is required');
     if (!settings?.model?.trim()) throw new Error('Vision Prompt Helper local model is required');
     this.baseUrl = normalizeBaseUrl(settings.baseUrl.trim());
@@ -91,20 +91,19 @@ export class LocalVisionPromptHelperProvider implements VisionPromptHelperProvid
   }
 
   private async chat(messages: Array<{ role: 'system' | 'user' | 'assistant'; content: any }>, maxTokens: number): Promise<string> {
-    const response = await fetch(`${this.baseUrl}/v1/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}),
-      },
-      body: JSON.stringify({
+    const body = {
         model: this.model,
         temperature: 0.2,
         max_tokens: maxTokens,
         stream: false,
         messages,
-      })
-    });
+      };
+    const response = this.transport
+      ? { ok: true, status: 200, json: () => this.transport!(body) }
+      : await fetch(`${this.baseUrl}/v1/chat/completions`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}) },
+          body: JSON.stringify(body),
+        });
 
     const data = await response.json() as OpenAIChatResponse;
     const text = normalizePrompt(extractTextContent(data?.choices?.[0]?.message?.content));

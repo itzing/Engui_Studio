@@ -21,7 +21,8 @@ async function POSTImpl(request: NextRequest) {
       },
     };
 
-    await ensureHelperMode('text');
+    if (effectiveSettings.local?.apiKey?.includes('*')) effectiveSettings.local.apiKey = savedSettings.settings.promptHelper?.local?.apiKey;
+    if (effectiveSettings.provider === 'local') await ensureHelperMode('text');
     const provider = getPromptHelperProvider(effectiveSettings);
     await provider.testConnection();
 

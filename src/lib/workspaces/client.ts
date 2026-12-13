@@ -64,7 +64,7 @@ export function isWorkspaceAbort(error: unknown): boolean {
 }
 function changed(): never { throw new DOMException('The workspace changed. Retry in the selected workspace.', 'AbortError'); }
 function isGlobalApi(path: string): boolean {
-  if (path.startsWith('/api/s3-storage/loras')) return false;
+  if (path.startsWith('/api/s3-storage/loras') || path === '/api/local-model/ask') return false;
   return /^\/api\/(settings|workspaces|local-model|internal-systemctl|s3-storage|runpod)(\/|\?|$)/.test(path)
     || (path.startsWith('/api/elevenlabs/') && !path.startsWith('/api/elevenlabs/generate'));
 }
@@ -83,6 +83,7 @@ export async function workspaceFetch(input: RequestInfo | URL, init?: RequestIni
   if (!id) throw new Error('Choose a workspace first.');
   if (currentBrowserWorkspaceId() !== id || (explicit && explicit !== id)) changed();
   headers.set('x-workspace-id', id);
+  if (['/api/prompt-helper/improve','/api/vision-prompt-helper/extract','/api/local-model/ask','/api/prompt-helper/z-image-rewrite','/api/characters/assist','/api/characters/extract','/api/poses/extract','/api/vibes/extract','/api/vibes/strip'].includes(url.pathname) && !headers.has('x-helper-request-key')) headers.set('x-helper-request-key', crypto.randomUUID());
   const controller = new AbortController();
   const signals = [requests.signal, init?.signal, input instanceof Request ? input.signal : undefined].filter(Boolean) as AbortSignal[];
   const abort = () => controller.abort();

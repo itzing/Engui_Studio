@@ -36,3 +36,5 @@ The owner explicitly accepts a trust-based working boundary. Do not introduce a 
 - Owner15345 (2026-12-12): Mobile Details may select and compare current vision model plus the three reviewed candidates, with separate per-model preview results. Install/download and synthetic technical checks authorized. No whole-gallery tagging or automatic tag application.
 
 - Owner request (2026-12-13): replace Qwen3.5 2B with JoyCaption Beta One 8B in Mobile Details comparison. Preserve the other three models, privacy boundary and preview-only behavior.
+
+- Owner15409 (2026-12-13): add protected RunPod Qwen3-VL-32B Q8 for both general Text/Vision Helpers and Mobile Details comparison. Preserve independently selectable Local providers and every local model. No Desktop tagging UI or MCP extension, automatic paid fallback, bulk tagging, or viewing owner content. Synthetic English-only technical validation.

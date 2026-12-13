@@ -10,7 +10,7 @@ FROM nvidia/cuda@sha256:4a801ef9232d2b05e69df4eb8aa054dbbe2824e5499e1e6e857320bb
 ENV NVIDIA_VISIBLE_DEVICES=all NVIDIA_DRIVER_CAPABILITIES=compute,utility \
     PYTHONUNBUFFERED=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 \
     LD_LIBRARY_PATH=/opt/llama/bin:$LD_LIBRARY_PATH
-RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip ca-certificates libgomp1 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip curl ca-certificates libgomp1 && rm -rf /var/lib/apt/lists/*
 COPY --from=build /opt/llama /opt/llama
 WORKDIR /opt/engui-helper
 COPY requirements.txt ./
