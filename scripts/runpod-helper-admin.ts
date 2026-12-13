@@ -16,7 +16,7 @@ async function main(){
   const image=process.argv[3];if(!/^itzing\/engui-qwen3-helper@sha256:[a-f0-9]{64}$/.test(image||''))throw new Error('IMMUTABLE_IMAGE_REQUIRED');
   if(endpoint&&endpoint.image!==image)throw new Error('EXISTING_ENDPOINT_IMAGE_DIFFERS');
   if(!endpoint){
-   const env={FIELD_ENC_KEY_B64:settings['runpod.fieldEncKeyB64'],ENGUI_S3_ENDPOINT:settings['s3.endpointUrl'],ENGUI_S3_BUCKET:settings['s3.bucketName'],ENGUI_S3_ACCESS_KEY:settings['s3.accessKeyId'],ENGUI_S3_SECRET_KEY:settings['s3.secretAccessKey'],ENGUI_S3_REGION:(setting(s['s3.region']||'us-east-1').toLowerCase()).toLowerCase(),RUNPOD_LOG_LEVEL:'ERROR'};
+   const env={FIELD_ENC_KEY_B64:settings['runpod.fieldEncKeyB64'],ENGUI_S3_ENDPOINT:settings['s3.endpointUrl'],ENGUI_S3_BUCKET:settings['s3.bucketName'],ENGUI_S3_ACCESS_KEY:settings['s3.accessKeyId'],ENGUI_S3_SECRET_KEY:settings['s3.secretAccessKey'],ENGUI_S3_REGION:(settings['s3.region']||'us-east-1').toLowerCase(),RUNPOD_LOG_LEVEL:'ERROR'};
    if(Object.values(env).some(v=>!v)||Buffer.from(env.FIELD_ENC_KEY_B64,'base64').length!==32)throw new Error('MISSING_SECURE_TRANSPORT_SETTINGS');
    endpoint=await request('/serverless',{name:NAME,type:'QUEUE',image,disk:50,ports:[],env,gpu:{pools:['AMPERE_80'],count:1,minCudaVersion:'12.8'},workers:{min:0,max:1,idleTimeout:5,initTimeout:3600},scaling:{type:'QUEUE_DELAY',queueDelay:4},timeout:900000,flashboot:'OFF'});
   }

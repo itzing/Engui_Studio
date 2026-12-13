@@ -56,6 +56,6 @@ async function main(){
   }
   if(!finished){await request('cancel/'+encodeURIComponent(row.remoteId),{});row.status='cancel_requested';save();throw new Error('SMOKE_TIMEOUT');}
  }
- writeFileSync(path.join(dir,'remote-smoke.exit'),'0\n');
+ writeFileSync(path.join(dir!,'remote-smoke.exit'),'0\n');
 }
 main().catch(e=>{console.error(/^[A-Z_0-9]+$/.test(e?.message)?e.message:'SYNTHETIC_SMOKE_FAILED');writeFileSync(path.join(dir!,'remote-smoke.exit'),'1\n');process.exitCode=1;}).finally(()=>db.$disconnect());
