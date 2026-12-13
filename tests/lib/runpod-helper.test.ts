@@ -38,6 +38,13 @@ beforeEach(async()=>{
 });
 afterAll(async()=>{clearInterval((globalThis as any).enguiHelperSupervisor);delete(globalThis as any).enguiHelperSupervisor;await db?.$disconnect();await(globalThis as any).enguiAuditPrisma?.$disconnect();vi.unstubAllGlobals();if(previous===undefined)delete process.env.ENGUI_DATABASE_URL;else process.env.ENGUI_DATABASE_URL=previous;if(dir)rmSync(dir,{recursive:true,force:true});});
 describe('protected RunPod helper lifecycle using artificial data',()=>{
+ it('interoperates with the actual Python worker envelope contract',()=>{
+  const binding={job_id:'synthetic-cross-language',attempt_id:'attempt-one',model_id:'qwen3-vl-helper',direction:'engui_to_endpoint' as const};
+  const envelope=crypto.createStructuredEnvelope(key,binding,body);
+  const python="import sys,json,os;sys.path.insert(0,'workers/runpod-helper');from handler import handle;print(json.dumps(handle(json.load(sys.stdin),completion=lambda chat:{'choices':[{'finish_reason':'stop','message':{'content':'SYNTHETIC_REPLY'}}]})))";
+  const result=JSON.parse(execFileSync('python3',['-c',python],{input:JSON.stringify({input:{prompt_secure:envelope,media_inputs:[]}}),env:{...process.env,FIELD_ENC_KEY_B64:key.toString('base64')},encoding:'utf8'}));
+  expect(crypto.decryptStructuredEnvelope<any>(key,result.transport_result_secure,{...binding,direction:'endpoint_to_engui'}).status).toBe('completed');
+ });
  it('encrypts input/output and deduplicates completed request keys',async()=>{
   const ctx={requestKey:'same-request'};await inWorkspace(()=>api.remoteChat(body,ctx,'text'));await inWorkspace(()=>api.remoteChat(body,ctx,'text'));expect(runs).toBe(1);expect(wire.join()).not.toContain('SYNTHETIC_PRIVATE_INPUT');
   const row=await db.helperRun.findFirstOrThrow();expect(row.status).toBe('completed');expect(row.responseEnvelope).not.toContain('SYNTHETIC_RESULT');
