@@ -1,0 +1,50 @@
+name: Publish protected Qwen helper
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publish-qwen-helper
+  cancel-in-progress: false
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Reclaim hosted-runner build space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache
+          docker system prune -af --volumes
+          df -h /
+      - name: Registry credentials
+        env:
+          REGISTRY_AUTH_CONFIG: ${{ secrets.DOCKERHUB_AUTH_CONFIG }}
+        run: |
+          test -n "$REGISTRY_AUTH_CONFIG"
+          install -m 700 -d "$HOME/.docker"
+          printf '%s' "$REGISTRY_AUTH_CONFIG" > "$HOME/.docker/config.json"
+          chmod 600 "$HOME/.docker/config.json"
+      - name: Build pinned model and runtime
+        run: |
+          set -o pipefail
+          docker build --progress=plain --label org.opencontainers.image.source=https://github.com/itzing/Engui_Studio --label org.opencontainers.image.revision="$GITHUB_SHA" -t itzing/engui-qwen3-helper:build-"$GITHUB_SHA" workers/runpod-helper 2>&1 | tee build.log
+      - name: Verify baked files and runtime without networking
+        run: |
+          docker run --rm --network none --entrypoint python3 itzing/engui-qwen3-helper:build-"$GITHUB_SHA" -c "import json,hashlib,os; from pathlib import Path; import runpod,cryptography,boto3; from handler import validate_chat; d=json.load(open('weights.lock.json')); assert all(Path('/models',f['name']).stat().st_size==f['size'] for f in d['files']); assert Path('/opt/llama/bin/llama-server').exists(); assert os.environ['HF_HUB_OFFLINE']=='1'; print('OFFLINE_FILES_VERIFIED')"
+      - name: Publish immutable image
+        run: |
+          set -o pipefail
+          docker push itzing/engui-qwen3-helper:build-"$GITHUB_SHA" 2>&1 | tee push.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: helper-image-evidence
+          path: |
+            build.log
+            push.log
+      - name: Remove credentials
+        if: always()
+        run: rm -f "$HOME/.docker/config.json"

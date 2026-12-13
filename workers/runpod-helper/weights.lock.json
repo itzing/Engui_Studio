@@ -1,0 +1,18 @@
+{
+  "repo": "mradermacher/Huihui-Qwen3-VL-32B-Instruct-abliterated-GGUF",
+  "revision": "49c9c05f49b8c65a893180b62135ed29f00068fb",
+  "files": [
+    {
+      "file": "Huihui-Qwen3-VL-32B-Instruct-abliterated.Q8_0.gguf",
+      "name": "model.gguf",
+      "size": 34817721184,
+      "sha256": "b60d2a47e8f61980378842022fe0cbb6dce52c51d79e30e9b2fa4847299c473d"
+    },
+    {
+      "file": "Huihui-Qwen3-VL-32B-Instruct-abliterated.mmproj-f16.gguf",
+      "name": "mmproj.gguf",
+      "size": 1196795392,
+      "sha256": "0e4278bdd66255cb8192f0ae3330eaf79fd3fd17406f7fea0640d6a0609e4ee9"
+    }
+  ]
+}
