@@ -133,7 +133,7 @@ describe('manual mobile tag preview with synthetic data', () => {
    await start();await settle();await db.galleryAsset.delete({where:{id:'asset-a'}});expect(await db.tagModelPreview.count()).toBe(0);expect(await db.galleryAsset.count()).toBe(2);
  });
  it('runs four allowed models sequentially and preserves separate results without writing gallery tags',async()=>{
-   const ids=['qwen3-vl-8b-caption','gemma4-e2b-qat','qwen35-4b-heretic','qwen35-2b-heretic'];
+   const ids=['qwen3-vl-8b-caption','gemma4-e2b-qat','qwen35-4b-heretic','joycaption-beta-one-8b'];
    let active=0,peak=0; mocks.recognize.mockImplementation(async (_config,tags)=>{active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,2));active--;return new Map(tags.map((t:{id:string})=>[t.id,'yes']));});
    const before=await db.galleryAsset.findUnique({where:{id:'asset-a'}});
    const key=randomUUID();const response=await call('POST','asset-a',{requestKey:key,modelIds:ids});expect(response.status).toBe(202);
@@ -145,8 +145,8 @@ describe('manual mobile tag preview with synthetic data', () => {
    const other=data.previews.find((p:any)=>p.modelKey==='gemma4-e2b-qat');
    await start();await settle();const next=await (await call('GET')).json();expect(next.previews).toHaveLength(4);expect(next.previews.find((p:any)=>p.modelKey==='gemma4-e2b-qat')).toEqual(other);
  });
- it('rejects unknown, duplicate and changed retry model selections',async()=>{
-   for (const modelIds of [['unknown'],['gemma4-e2b-qat','gemma4-e2b-qat'],[]]) expect((await call('POST','asset-a',{requestKey:randomUUID(),modelIds})).status).toBe(400);
+ it('rejects retired, unknown, duplicate and changed retry model selections',async()=>{
+   for (const modelIds of [['unknown'],['qwen35-2b-heretic'],['gemma4-e2b-qat','gemma4-e2b-qat'],[]]) expect((await call('POST','asset-a',{requestKey:randomUUID(),modelIds})).status).toBe(400);
    expect(mocks.prepare).not.toHaveBeenCalled();expect(await db.tagModelPreview.count()).toBe(0);
    const key=randomUUID();await start('asset-a',key);await settle();
    expect((await call('POST','asset-a',{requestKey:key,modelIds:['gemma4-e2b-qat']})).status).toBe(400);

@@ -39,3 +39,8 @@ The existing 8013 helper endpoint is served by llama.cpp router with models-max=
 Pinned artifact revisions, SHA-256 and paths are in ops/tag-preview-model-manifest.json. No downloaded model code is executed; only GGUF/projector weights. Retain the original helper unit for rollback. The new tag_model_previews table copies the previous preview once while leaving tag_previews unchanged for rollback. Its per-model unique index bounds retention; legacy results are marked stale until retested.
 
 Compatibility: ops/tag-preview-runtime.json pins a separate CUDA sm_61 llama.cpp build with Qwen3.5 MTP-tensor support. The original llama.cpp installation is retained. Gemma uses full GPU layer offload and disables auto-fit to avoid graph-split limits on this host. Other profiles retain their tested GPU layer settings. Model weights and projector hashes are verified before installation.
+
+## JoyCaption replacement — ENGUI-640
+Owner request 2026-12-13 replaces Qwen3.5 2B with JoyCaption Beta One 8B. Current choices: Qwen3-VL 8B Caption, Gemma4 E2B Heretic QAT, Qwen3.5 4B Heretic, JoyCaption Beta One 8B. The default remains Qwen3-VL 8B Caption.
+JoyCaption uses the pinned matching Q4 GGUF and F16 projector from concedo; the installed CUDA runtime is unchanged. The new stable key prevents old Qwen2B results being relabelled as JoyCaption. Retired model requests are rejected; historical rows are retained, not displayed as current-model results. Qwen2B weights remain only to support the one previous build/preset rollback.
+No quality claims are made from synthetic protocol checks. The owner alone evaluates real recognition quality. The existing direct tag-definition classification contract and separate visual/prompt evidence remain unchanged.
