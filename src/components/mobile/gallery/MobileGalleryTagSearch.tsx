@@ -82,18 +82,18 @@ export default function MobileGalleryTagSearch({ workspaceId, value, onSearch }:
         else if (event.key === 'ArrowUp' && suggestions.length) { event.preventDefault(); setHighlighted(index => index <= 0 ? suggestions.length - 1 : index - 1); }
         else if (event.key === 'Enter' && open && highlighted >= 0 && suggestions[highlighted]) { event.preventDefault(); choose(suggestions[highlighted].name); }
       }} />
-    <button type="submit" aria-label="Search" title="Search (all tags)" className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-r-md text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+    <button type="submit" aria-label="Search" title="Search (all tags)" className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-r-md text-gray-400 hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue-500">
       <Search className="h-5 w-5" />
     </button>
-    {open && <div className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-lg">
+    {open && <div className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-md border border-border bg-secondary text-foreground shadow-lg">
       <div id={listId} role="listbox" aria-label="Tag suggestions" className="max-h-52 overflow-y-auto overscroll-contain">
         {suggestions.map((tag, index) => <button key={tag.name} id={`${listId}-${index}`} type="button" role="option" aria-selected={highlighted === index}
-          className={`block min-h-11 w-full break-words px-3 py-2 text-left text-sm ${highlighted === index ? 'bg-accent text-accent-foreground' : 'hover:bg-accent'}`}
+          className={`block min-h-11 w-full break-words px-3 py-2 text-left text-sm ${highlighted === index ? 'bg-gray-700 text-white' : 'hover:bg-gray-700'}`}
           onMouseDown={event => event.preventDefault()} onClick={() => choose(tag.name)}>{tag.name}</button>)}
       </div>
-      {(!current || current.status === 'loading') && <div role="status" className="flex gap-2 px-3 py-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Finding tags…</div>}
-      {current?.status === 'ready' && !suggestions.length && <div role="status" className="px-3 py-2 text-sm text-muted-foreground">No matching tags.</div>}
-      {current?.status === 'error' && <div role="status" className="px-3 py-2 text-sm text-muted-foreground">Suggestions unavailable. You can still search.</div>}
+      {(!current || current.status === 'loading') && <div role="status" className="flex gap-2 px-3 py-2 text-sm text-gray-400"><Loader2 className="h-4 w-4 animate-spin" />Finding tags…</div>}
+      {current?.status === 'ready' && !suggestions.length && <div role="status" className="px-3 py-2 text-sm text-gray-400">No matching tags.</div>}
+      {current?.status === 'error' && <div role="status" className="px-3 py-2 text-sm text-gray-400">Suggestions unavailable. You can still search.</div>}
     </div>}
   </form>;
 }
