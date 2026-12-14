@@ -19,7 +19,7 @@ const readCollection = (data: { models?: TagPreviewCollection['models']; preview
 });
 // Restore the latest test from persisted metadata, not from a browser-only selection.
 const latestTestModels = (collection: TagPreviewCollection) => {
-  const available = new Set(collection.models.map(model => model.id));
+  const available = new Set<string>(collection.models.map(model => model.id));
   const rows = collection.previews.filter(row => available.has(row.modelKey));
   const latest = rows.reduce<TagPreviewView | undefined>((best, row) =>
     !best || row.createdAt > best.createdAt ? row : best, undefined);
