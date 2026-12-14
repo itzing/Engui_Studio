@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { TAG_MODELS } from '@/lib/tagPreview/models';
 import type { PrismaClient } from '@prisma/client';
 const mocks = vi.hoisted(() => ({ config: vi.fn(), prepare: vi.fn(), load: vi.fn(), recognize: vi.fn(), image: vi.fn() }));
 vi.mock('@/lib/tagPreview/provider', () => ({ visionConfig: mocks.config, prepareVision: mocks.prepare, loadVisionModel: mocks.load, recognizeTags: mocks.recognize }));
@@ -182,6 +183,18 @@ describe('manual mobile tag preview with synthetic data', () => {
  it('recovers queued comparisons from a previous process without automatically running',async()=>{
    await start();await settle();await db.tagModelPreview.updateMany({data:{status:'queued',instanceId:'previous-process',resultJson:null}});
    expect((await get()).errorCode).toBe('INTERRUPTED');
+ });
+
+ it('accepts every advertised model together and rejects requests exceeding the registry',async()=>{
+   const ids=TAG_MODELS.map(model=>model.id);expect(ids).toHaveLength(5);
+   const response=await call('POST','asset-a',{requestKey:randomUUID(),modelIds:ids});
+   expect(response.status).toBe(202);await settle();
+   const saved=(await (await call('GET')).json()).previews;
+   expect(saved).toHaveLength(ids.length);expect(saved.every((row:any)=>row.status==='completed')).toBe(true);
+   expect(new Set(saved.map((row:any)=>row.modelKey))).toEqual(new Set(ids));
+   const count=mocks.recognize.mock.calls.length;
+   expect((await call('POST','asset-a',{requestKey:randomUUID(),modelIds:[...ids,'extra']})).status).toBe(400);
+   expect(mocks.recognize).toHaveBeenCalledTimes(count);
  });
 
 });

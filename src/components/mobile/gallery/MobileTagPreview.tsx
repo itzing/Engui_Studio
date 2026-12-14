@@ -17,6 +17,15 @@ const readCollection = (data: { models?: TagPreviewCollection['models']; preview
   models: data.models || publicTagModels(),
   previews: data.previews || (data.preview ? [data.preview] : []),
 });
+// Restore the latest test from persisted metadata, not from a browser-only selection.
+const latestTestModels = (collection: TagPreviewCollection) => {
+  const available = new Set(collection.models.map(model => model.id));
+  const rows = collection.previews.filter(row => available.has(row.modelKey));
+  const latest = rows.reduce<TagPreviewView | undefined>((best, row) =>
+    !best || row.createdAt > best.createdAt ? row : best, undefined);
+  return latest ? rows.filter(row => latest.comparisonId
+    ? row.comparisonId === latest.comparisonId : row.id === latest.id).map(row => row.modelKey) : [];
+};
 export default function MobileTagPreview({ assetId }: { assetId: string }) {
   const { activeWorkspaceId } = useStudio();
   return <Preview key={`${activeWorkspaceId}:${assetId}`} assetId={assetId} workspaceId={activeWorkspaceId || ''} />;
@@ -24,6 +33,8 @@ export default function MobileTagPreview({ assetId }: { assetId: string }) {
 function Preview({ assetId, workspaceId }: { assetId: string; workspaceId: string }) {
   const [collection, setCollection] = useState<TagPreviewCollection>({ models: publicTagModels(), previews: [] });
   const [selected, setSelected] = useState<string[]>([DEFAULT_TAG_MODEL]);
+  const [resultScope, setResultScope] = useState<'latest' | 'all'>('latest');
+  const selectionRestored = useRef(false);
   const [filter, setFilter] = useState<'all' | 'matches' | 'differences'>('matches');
   const [loading, setLoading] = useState(true);
   const [writing, setWriting] = useState(false);
@@ -43,6 +54,11 @@ function Preview({ assetId, workspaceId }: { assetId: string; workspaceId: strin
         if (!active.current || version !== generation.current) return;
         if (!response.ok || !data.success) { setRefreshError(previewErrorMessage(data.code)); return; }
         const next = readCollection(data); setCollection(next); setRefreshError('');
+        if (!selectionRestored.current) {
+          selectionRestored.current = true;
+          const restored = latestTestModels(next);
+          if (restored.length) setSelected(restored);
+        }
         if (next.previews.some(isPending)) delay = 2500;
       } catch { if (!controller.signal.aborted && active.current) setRefreshError('Could not refresh the test. Reconnecting…'); }
       finally { if (active.current) { setLoading(false); timer = setTimeout(poll, delay); } }
@@ -66,10 +82,13 @@ function Preview({ assetId, workspaceId }: { assetId: string; workspaceId: strin
       if (!active.current) return;
       if (!response.ok || !data.success) { setError(previewErrorMessage(data.code)); return; }
       generation.current++; setCollection(readCollection(data)); requestKey.current = null;
+      if (!cancel) setResultScope('latest');
     } catch { if (active.current) setError('Connection lost. Retry safely or wait for the test status.'); }
     finally { pending.current = false; if (active.current) setWriting(false); }
   };
-  const models = collection.models.filter(model => selected.includes(model.id));
+  const latestIds = latestTestModels(collection);
+  const resultIds = resultScope === 'latest' ? latestIds : collection.previews.map(row => row.modelKey);
+  const models = collection.models.filter(model => resultIds.includes(model.id));
   const rows = models.map(model => collection.previews.find(row => row.modelKey === model.id));
   const completed = rows.filter((row): row is TagPreviewView => !!row?.result && row.status === 'completed');
   const incompatible = completed.some(row => row.stale) || new Set(completed.map(row => row.inputFingerprint)).size > 1;
@@ -79,16 +98,16 @@ function Preview({ assetId, workspaceId }: { assetId: string; workspaceId: strin
   const differs = (id: string) => canCompare && new Set(decisions(id).filter(Boolean).map(tag => `${tag!.visual}/${tag!.prompt}`)).size > 1;
   const effectiveFilter = filter === 'differences' && !canCompare ? 'all' : filter;
   const visible = tags.filter(tag => effectiveFilter === 'all' || (effectiveFilter === 'differences' ? differs(tag.id) : decisions(tag.id).some(value => value?.visual === 'yes' || value?.prompt === 'yes')));
-  const toggle = (id: string) => setSelected(value => value.includes(id) ? value.filter(item => item !== id) : [...value, id]);
-  const runLabel = selected.length > 1 ? `Compare selected (${selected.length})` : rows[0] ? 'Test again' : 'Test tags';
+  const toggle = (id: string) => { selectionRestored.current = true; setSelected(value => value.includes(id) ? value.filter(item => item !== id) : [...value, id]); };
+  const runLabel = selected.length > 1 ? `Compare selected (${selected.length})` : collection.previews.some(row => selected.includes(row.modelKey)) ? 'Test again' : 'Test tags';
   return <section className="space-y-3 rounded-lg border border-border p-3" aria-label="Tag recognition preview">
     <div><h2 className="font-medium">Test tags</h2><p className="text-xs text-muted-foreground">Preview only. Existing tags will not change. Video tests use the cover, not the video.</p></div>
-    <fieldset className="space-y-2" disabled={writing}>
-      <legend className="mb-2 text-sm font-medium">Models to test / compare</legend>
+    <fieldset className="space-y-2" disabled={writing || loading}>
+      <legend className="mb-2 text-sm font-medium">Models to test</legend>
       {collection.models.map(model => <label key={model.id} className="flex min-h-10 items-center gap-2 rounded border border-border px-2 text-sm">
         <input type="checkbox" checked={selected.includes(model.id)} onChange={() => toggle(model.id)} />{model.label}
       </label>)}
-      <button type="button" className="text-sm underline" onClick={() => setSelected(selected.length === collection.models.length ? [DEFAULT_TAG_MODEL] : collection.models.map(model => model.id))}>{selected.length === collection.models.length ? 'Select current model only' : 'Select all models'}</button>
+      <button type="button" className="text-sm underline" onClick={() => { selectionRestored.current = true; setSelected(selected.length === collection.models.length ? [DEFAULT_TAG_MODEL] : collection.models.map(model => model.id)); }}>{selected.length === collection.models.length ? 'Select current model only' : 'Select all models'}</button>
     </fieldset>
     <div className="flex flex-wrap gap-2">
       <Button type="button" onClick={() => void run()} disabled={loading || writing || !!runningRow || !workspaceId || !selected.length}><Tags className="mr-2 h-4 w-4" />{runningRow ? 'Testing…' : runLabel}</Button>
@@ -99,7 +118,15 @@ function Preview({ assetId, workspaceId }: { assetId: string; workspaceId: strin
     {selected.includes('qwen3-vl-32b-runpod') ? <p className="text-xs text-muted-foreground">RunPod is billed while its worker is active, including startup. Local models remain available.</p> : null}
     {loading || runningRow ? <p role="status" className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" />{loading ? 'Loading test status…' : 'Testing the selected models. You can leave and return.'}</p> : null}
     {error || refreshError ? <p role="alert" className="text-sm text-red-400">{error || refreshError}</p> : null}
-    <div className="space-y-2">
+    <div className="space-y-2" aria-label="Saved tag results">
+      <h3 className="text-sm font-medium">Saved results</h3>
+      <p className="text-xs text-muted-foreground">Model selection above is for the next test. Saved results stay visible. Only the latest test per model is retained.</p>
+      {collection.previews.length ? <label className="flex items-center gap-2 text-sm">View
+        <select aria-label="Saved results scope" value={resultScope} onChange={event => setResultScope(event.target.value as typeof resultScope)} className="min-h-10 rounded border border-border bg-background px-2">
+          <option value="latest">Latest test ({latestIds.length} models)</option>
+          <option value="all">All saved models</option>
+        </select>
+      </label> : !loading ? <p className="text-sm">No saved tests yet.</p> : null}
       {models.map((model, index) => {
         const row = rows[index];
         return <div key={model.id} className="rounded border border-border p-2 text-sm" aria-label={`${model.label} status`}>
@@ -112,7 +139,7 @@ function Preview({ assetId, workspaceId }: { assetId: string; workspaceId: strin
         </div>;
       })}
     </div>
-    {incompatible ? <p className="text-sm text-amber-500">These results are outdated or use different inputs. Compare selected again before judging differences.</p> : null}
+    {incompatible ? <p className="text-sm text-amber-500">These results are outdated or use different inputs. Select these models above and run a new comparison before judging differences.</p> : null}
     {completed.length ? <div className="space-y-3">
       <label className="flex items-center gap-2 text-sm">Show
         <select aria-label="Filter tag decisions" value={effectiveFilter} onChange={event => setFilter(event.target.value as typeof filter)} className="min-h-10 rounded border border-border bg-background px-2">

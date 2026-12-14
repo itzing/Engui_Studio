@@ -22,7 +22,7 @@ export const PREVIEW_ERRORS: Record<string, string> = {
   INPUT_TOO_LARGE: 'The test allows up to 100 enabled tags and 8000 saved-prompt characters (video and source image combined).',
   TIMEOUT: 'The tag test timed out. You can retry.',
   INTERRUPTED: 'The test was interrupted by a service restart. Please retry.',
-  INVALID_MODELS: 'Choose between one and four available models.',
+  INVALID_MODELS: 'Choose one or more available models, without duplicates.',
   INVALID_INPUT: 'The request is invalid. Reload this page and try again.',
   UNAVAILABLE: 'The tag test is unavailable. Please try again.',
 };
