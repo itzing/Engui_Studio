@@ -3,14 +3,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { AudioLines, Clapperboard, Heart, Image as ImageIcon, Info, Loader2, PenSquare, Play, RefreshCw, Search, SlidersHorizontal, Sparkles, Tags, Trash2, Video } from 'lucide-react';
+import { AudioLines, Clapperboard, Heart, Image as ImageIcon, Info, Loader2, PenSquare, Play, RefreshCw, SlidersHorizontal, Sparkles, Tags, Trash2, Video } from 'lucide-react';
 import type { GalleryViewerBucket } from '@/components/workspace/GalleryFullscreenViewer';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import MobileTagControls from './MobileTagControls';
 import MobileScreen from '@/components/mobile/MobileScreen';
 import MobileGalleryPositionButton from './MobileGalleryPositionButton';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import MobileGalleryTagSearch from './MobileGalleryTagSearch';
 import { Slider } from '@/components/ui/slider';
 import { GalleryFullscreenViewer } from '@/components/workspace/GalleryFullscreenViewer';
 import { useMobileGalleryScreen, type MobileGalleryAsset } from '@/hooks/gallery/useMobileGalleryScreen';
@@ -458,10 +458,8 @@ export default function MobileGalleryScreen() {
             </div>
           )}
           <div className="flex items-center gap-2">
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tags…" className="pl-9 text-base sm:text-sm" />
-            </div>
+            <MobileGalleryTagSearch key={workspaceId || 'no-workspace'} workspaceId={workspaceId} value={query}
+              onSearch={next => { if (next === query) void refresh(); else setQuery(next); }} />
             <Link href="/m/gallery/index" aria-label="Tag indexing" title="Tag indexing" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted hover:text-foreground">
               <Tags className="h-4 w-4" />
             </Link>

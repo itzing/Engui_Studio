@@ -98,3 +98,13 @@ it('bypasses legacy prompt tagging for enrolled image/video assets without leavi
  const result=await within(async()=>(await import('@/lib/galleryEnrichment')).enrichGalleryAsset('a'));
  expect(result.autoTags).toEqual([]);expect(result.asset.enrichmentStatus).toBe('completed');expect(result.asset.autoTags).toBe('["legacy_auto"]');
 });
+
+it('requires every space-separated search tag rather than matching either one',async()=>{
+ await indexed(3);
+ // Replace only synthetic fixture associations, retaining completed index status.
+ await ex('DELETE FROM visual_asset_tags WHERE (assetId=? AND tagId=?) OR (assetId=? AND tagId=?)','a0',2,'a1',1);
+ const both=await within(()=>search.galleryPage(new URLSearchParams('q=label_1+label_2')));
+ expect(both.pagination.totalCount).toBe(1);expect(both.assets.map(a=>a.id)).toEqual(['a2']);
+ const either=await within(()=>search.galleryPage(new URLSearchParams('q=any:label_1,label_2')));
+ expect(either.pagination.totalCount).toBe(3);
+});
