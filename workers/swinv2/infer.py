@@ -1,4 +1,4 @@
-"""Local JoyTag inference. Image arrives over stdin; only machine-readable scores leave stdout.
+"""Local WD SwinV2 inference. Image arrives over stdin; only machine-readable scores leave stdout.
 No images, scores, file paths or exception payloads are logged.
 """
 import os
@@ -16,24 +16,27 @@ import io
 import json
 import time
 import hashlib
+import csv
 import numpy as np
 from PIL import Image, ImageOps
 import onnxruntime as ort
 
-ROOT = Path("/home/engui/models/joytag")
-REVISION = "6b7f16331a6ccf0fdce37d5a9564715f6e772b22"
+ROOT = Path("/home/engui/models/wd-swinv2")
+REVISION = "627aef95638667ddcaa3ac8ae625e88ea5b02f51"
 Image.MAX_IMAGE_PIXELS = 40_000_000
 
 def prepare(data):
     with Image.open(io.BytesIO(data)) as original:
-        image = ImageOps.exif_transpose(original).convert("RGB")
+        rgba = ImageOps.exif_transpose(original).convert("RGBA")
+        white = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        white.alpha_composite(rgba)
+        image = white.convert("RGB")
         size = max(image.size)
         canvas = Image.new("RGB", (size, size), (255, 255, 255))
         canvas.paste(image, ((size-image.width)//2, (size-image.height)//2))
-        canvas = canvas.resize((448, 448), Image.Resampling.BICUBIC)
-        values = np.asarray(canvas, dtype=np.float32) / 255.0
-        values = (values - np.array([0.48145466, 0.4578275, 0.40821073], dtype=np.float32)) / np.array([0.26862954, 0.26130258, 0.27577711], dtype=np.float32)
-        return np.ascontiguousarray(values.transpose(2, 0, 1)[None])
+        if size != 448: canvas = canvas.resize((448, 448), Image.Resampling.BICUBIC)
+        # Author preprocessing: NHWC BGR float32, 0..255; NOT JoyTag CLIP normalization.
+        return np.ascontiguousarray(np.asarray(canvas, dtype=np.float32)[:, :, ::-1][None])
 
 def session():
     if "CUDAExecutionProvider" not in ort.get_available_providers():
@@ -43,7 +46,7 @@ def session():
     options.intra_op_num_threads = 2
     options.inter_op_num_threads = 1
     engine = ort.InferenceSession(str(ROOT / "model.onnx"), sess_options=options,
-        providers=[("CUDAExecutionProvider", {"device_id": 0, "cudnn_conv_algo_search": "HEURISTIC", "cudnn_conv_use_max_workspace": "0", "gpu_mem_limit": str(1536 * 1024 * 1024)})])
+        providers=[("CUDAExecutionProvider", {"device_id": 0, "cudnn_conv_algo_search": "HEURISTIC", "cudnn_conv_use_max_workspace": "0", "gpu_mem_limit": str(2048 * 1024 * 1024)})])
     if engine.get_providers()[0] != "CUDAExecutionProvider":
         raise ValueError("CUDA provider did not load")
     engine.disable_fallback()
@@ -52,21 +55,23 @@ def session():
 def infer(data):
     manifest = json.loads((ROOT / "manifest.json").read_text())
     if manifest["revision"] != REVISION: raise ValueError("Revision mismatch")
-    raw = (ROOT / "top_tags.txt").read_bytes()
-    if hashlib.sha256(raw).hexdigest() != manifest["files"]["top_tags.txt"]["sha256"]: raise ValueError("Vocabulary mismatch")
-    tags = raw.decode().splitlines()
-    if len(tags) != 5813 or len(set(tags)) != 5813: raise ValueError("Vocabulary mismatch")
+    raw = (ROOT / "selected_tags.csv").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != manifest["files"]["selected_tags.csv"]["sha256"]: raise ValueError("Vocabulary mismatch")
+    rows = list(csv.DictReader(io.StringIO(raw.decode())))
+    tags = [row["name"] for row in rows]
+    if len(tags) != 10861 or len(set(tags)) != 10861: raise ValueError("Vocabulary mismatch")
     tensor = prepare(data)
     engine = session()
     start = time.monotonic()
     output = engine.run(None, {engine.get_inputs()[0].name: tensor})[0]
     elapsed = (time.monotonic() - start) * 1000
     values = np.asarray(output).reshape(-1)
-    if values.shape != (5813,) or not np.isfinite(values).all(): raise ValueError("Invalid output")
-    # The pinned ONNX export emits logits, matching the author's PyTorch model.
-    scores = 1.0 / (1.0 + np.exp(-np.clip(values, -80.0, 80.0)))
+    if values.shape != (10861,) or not np.isfinite(values).all(): raise ValueError("Invalid output")
+    # The pinned WD export already emits sigmoid probabilities.
+    if (values < 0).any() or (values > 1).any(): raise ValueError("Invalid output")
+    categories = {"0": "general", "4": "character", "9": "rating"}
     return {"modelRevision": REVISION, "device": "cuda", "inferenceMs": round(elapsed, 2),
-        "scores": [{"tag": tag, "score": round(float(score), 7)} for tag, score in zip(tags, scores)]}
+        "scores": [{"tag": tag, "score": round(float(score), 7), "category": categories[row["category"]]} for tag, score, row in zip(tags, values, rows)]}
 
 if __name__ == "__main__":
     try:

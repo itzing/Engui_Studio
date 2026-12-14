@@ -1,7 +1,7 @@
-"""Install pinned public JoyTag artifacts, verifying every hash; no owner data."""
+"""Install pinned public WD SwinV2 artifacts, verifying every hash; no owner data."""
 from pathlib import Path
 import hashlib,json,os,urllib.request
-root=Path("/home/engui/models/joytag")
+root=Path("/home/engui/models/wd-swinv2")
 manifest=json.loads(Path(__file__).with_name("model-manifest.json").read_text())
 root.mkdir(parents=True,exist_ok=True)
 for name,metadata in manifest["files"].items():
@@ -16,4 +16,4 @@ for name,metadata in manifest["files"].items():
  finally:
   temp.unlink(missing_ok=True)
 (root/"manifest.json").write_text(json.dumps(manifest,indent=2))
-print("Pinned JoyTag artifacts verified.")
+print("Pinned WD SwinV2 artifacts verified.")

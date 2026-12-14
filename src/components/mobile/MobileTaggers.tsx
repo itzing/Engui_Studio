@@ -21,10 +21,10 @@ function Target({ kind, targetId, outputs = [], workspaceId }: Props & { workspa
 }
 function Result({ kind, targetId, outputId, workspaceId }: { kind: 'gallery' | 'jobs'; targetId: string; outputId: string; workspaceId: string }) {
   const [run, setRun] = useState<TaggerView | null>(null);
-  const [models, setModels] = useState<TaggerKey[]>(['joytag', 'eva02']);
+  const [models, setModels] = useState<TaggerKey[]>(['eva02', 'swinv2']);
   const [loading, setLoading] = useState(true), [writing, setWriting] = useState(false);
   const [error, setError] = useState(''), [refreshError, setRefreshError] = useState('');
-  const [thresholds, setThresholds] = useState<Record<TaggerKey, number>>({ joytag: 0.4, eva02: 0.5296 });
+  const [thresholds, setThresholds] = useState<Record<TaggerKey, number>>({ eva02: 0.5296, swinv2: 0.2653 });
   const [search, setSearch] = useState(''), [mode, setMode] = useState('matched'), [limit, setLimit] = useState(50);
   const mounted = useRef(true), busy = useRef(false), generation = useRef(0), requestKey = useRef<string | null>(null);
   const fetcher = useRef(workspaceFetchFor(workspaceId));
@@ -69,6 +69,7 @@ function Result({ kind, targetId, outputId, workspaceId }: { kind: 'gallery' | '
     {error || refreshError ? <p role="alert" className="text-sm text-red-400">{error || refreshError}</p> : null}
     {run ? <div className="space-y-3 border-t border-border pt-3" aria-label="Tagger results">
       <h3 className="text-sm font-medium">Last run</h3>
+      {!run.models.length ? <p className="text-sm">This run used retired taggers. Run the selected models to compare.</p> : null}
       <p className="text-xs text-muted-foreground">{new Date(run.createdAt).toLocaleString()}{run.durationMs !== null ? ` · ${(run.durationMs / 1000).toFixed(2)}s total` : ''}</p>
       {run.stale ? <p className="text-sm text-amber-500">The source has changed. Run again to check the current source.</p> : null}
       {run.status === 'cancelled' ? <p className="text-sm">Cancelled. Completed model results are kept. No tags were changed.</p> : null}
@@ -83,7 +84,7 @@ function Result({ kind, targetId, outputId, workspaceId }: { kind: 'gallery' | '
         <div className="grid grid-cols-2 gap-2">
           {run.models.filter(model => model.result).map(model => <label className="min-w-0 text-sm" key={model.modelKey}>{tagger(model.modelKey)?.name} cutoff
             <select aria-label={`${tagger(model.modelKey)?.name} cutoff`} value={thresholds[model.modelKey]} onChange={event => { setThresholds(current => ({ ...current, [model.modelKey]: Number(event.target.value) })); setLimit(50); }} className="mt-1 min-h-11 w-full rounded border border-border bg-background px-2">
-              {[...new Set([tagger(model.modelKey)!.threshold, 0, 0.1, 0.2, 0.4, 0.6, 0.8])].sort((a,b) => a-b).map(value => <option value={value} key={value}>{value === 0.5296 ? '0.5296' : value.toFixed(2)}{value === tagger(model.modelKey)!.threshold ? ' · Default' : ''}</option>)}
+              {[...new Set([tagger(model.modelKey)!.threshold, 0, 0.1, 0.2, 0.4, 0.6, 0.8])].sort((a,b) => a-b).map(value => <option value={value} key={value}>{Number.isInteger(value * 100) ? value.toFixed(2) : value.toFixed(4)}{value === tagger(model.modelKey)!.threshold ? ' · Default' : ''}</option>)}
             </select>
           </label>)}
           <label className="min-w-0 text-sm">Show<select aria-label="Tagger comparison filter" value={mode} onChange={event => { setMode(event.target.value); setLimit(50); }} className="mt-1 min-h-11 w-full rounded border border-border bg-background px-2"><option value="matched">Matched by any</option><option value="differences">Disagreements</option><option value="all">All scores</option></select></label>

@@ -48,3 +48,5 @@ The owner explicitly accepts a trust-based working boundary. Do not introduce a 
 - Owner follow-up to15537: JoyTag must use local GPU for speed, not CPU. Benchmark only synthetic inputs; do not silently fall back to CPU.
 
 - Owner15556 (2026-12-14): replace Mobile VLM Test tags and Ask model with standalone GPU tagger selection/comparison (JoyTag + WD EVA02). No mapping into the workspace dictionary or asset tags. Retire dedicated VLM comparison/question routes and execution code; keep general Text/Vision Helpers and historical private records. Sequential GPU inference, durable per-model results, synthetic-only checks.
+
+- Owner15561 (2026-12-14): replace standalone JoyTag with local GPU WD SwinV2 v3; retain EVA02 and multi-tagger comparison. JoyTag is no longer selectable/executable or shown in comparisons. Preserve historical private results; retain the shared CUDA environment needed by both WD models. Do not reinstall JoyTag without a new owner request.

@@ -7,7 +7,7 @@ import { prepareVisualInput } from '@/lib/visualInput/media';
 import { resolveTaggerSource } from './source';
 import { reserveVisionTask, releaseVisionTask } from '@/lib/visionTaskLock';
 import { runTagger } from './provider';
-import { TaggerError, taggerCode, pendingTagger, tagger, type TaggerTarget, type TaggerView, type TaggerResult, type TaggerKey, type ModelRun } from './types';
+import { TaggerError, taggerCode, pendingTagger, tagger, type TaggerTarget, type TaggerView, type TaggerKey, type ModelRun } from './types';
 const MAX_MS = 240_000;
 type Runtime = { instance: string; reserved?: string; active?: { id: string; controller: AbortController }; task?: Promise<void> };
 const global = globalThis as typeof globalThis & { enguiTaggerRuntime?: Runtime };
@@ -15,14 +15,13 @@ const runtime = global.enguiTaggerRuntime ??= { instance: randomUUID() };
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const keyOf = (target: TaggerTarget) => JSON.stringify([target.kind, target.targetId, target.outputId]);
 const encoded = (models: ModelRun[]) => JSON.stringify({ version: 2, models });
-// Keep existing private JoyTag rows readable. No destructive migration and no content logging.
+// Preserve historical storage, but never display retired-model results or reinterpret their IDs.
 function view(row: JoyTagRun, fingerprint: string): TaggerView {
   let models: ModelRun[] = [];
   if (row.resultJson) {
-    const saved = JSON.parse(row.resultJson) as { version?: number; models?: ModelRun[] } & TaggerResult;
-    models = saved.version === 2 && Array.isArray(saved.models) ? saved.models : [{ modelKey: 'joytag', status: row.status, result: saved, errorCode: row.errorCode, durationMs: row.durationMs }];
+    const saved = JSON.parse(row.resultJson) as { version?: number; models?: ModelRun[] };
+    models = saved.version === 2 && Array.isArray(saved.models) ? saved.models.filter(model => tagger(model.modelKey)) : [];
   }
-  if (!models.length) models = [{ modelKey: 'joytag', status: row.status, result: null, errorCode: row.errorCode, durationMs: row.durationMs }];
   // Terminal group state always wins over an unfinished saved model snapshot.
   models = models.map(model => !pendingTagger(row.status) && pendingTagger(model.status)
     ? { ...model, status: row.status === 'cancelled' ? 'cancelled' : 'failed', errorCode: row.errorCode, result: null }

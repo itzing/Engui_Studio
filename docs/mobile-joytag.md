@@ -1,5 +1,6 @@
-# Mobile JoyTag
+# Retired standalone JoyTag
 
-Superseded by [Mobile standalone GPU taggers](mobile-taggers.md), ENGUI-647.
-JoyTag remains available alongside WD EVA02 with independent score comparison.
-Previous private JoyTag results remain readable. See workers/joytag for the pinned GPU runtime.
+Retired by owner15561 / ENGUI-648. It is not selectable or executable in current Mobile Details.
+Use [Mobile standalone GPU taggers](mobile-taggers.md): WD EVA02 and WD SwinV2.
+Historical JoyTag results stay private and stored, but are hidden from comparison.
+The legacy-named joytag-runtime directory is shared CUDA infrastructure used by both active WD taggers, not an installed JoyTag model.

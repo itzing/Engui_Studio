@@ -1,6 +1,6 @@
 export const TAGGERS = [
-  { key: 'joytag', name: 'JoyTag', revision: '6b7f16331a6ccf0fdce37d5a9564715f6e772b22', count: 5813, threshold: 0.4 },
   { key: 'eva02', name: 'WD EVA02', revision: 'b25b82a03f7282e41aa2f257a52c7583b710bd1c', count: 10861, threshold: 0.5296 },
+  { key: 'swinv2', name: 'WD SwinV2', revision: '627aef95638667ddcaa3ac8ae625e88ea5b02f51', count: 10861, threshold: 0.2653 },
 ] as const;
 export type TaggerKey = typeof TAGGERS[number]['key'];
 export const tagger = (key: string) => TAGGERS.find(model => model.key === key);

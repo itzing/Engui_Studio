@@ -16,7 +16,7 @@ function route(method: 'GET' | 'POST' | 'DELETE') {
     const target = { kind: kind as 'gallery' | 'jobs', targetId, outputId };
     if (method === 'GET') return reply({ success: true, run: await getTaggers(target) });
     const text = await request.text(); if (text.length > 1024) throw new TaggerError('INVALID_INPUT');
-    const schema = method === 'POST' ? z.object({ requestKey: z.string().uuid(), models: z.array(z.enum(['joytag','eva02'])).min(1).max(2).refine(keys => new Set(keys).size === keys.length) }).strict() : z.object({ id: z.string().uuid() }).strict();
+    const schema = method === 'POST' ? z.object({ requestKey: z.string().uuid(), models: z.array(z.enum(['eva02','swinv2'])).min(1).max(2).refine(keys => new Set(keys).size === keys.length) }).strict() : z.object({ id: z.string().uuid() }).strict();
     let body: unknown; try { body = JSON.parse(text); } catch { throw new TaggerError('INVALID_INPUT'); }
     const parsed = schema.safeParse(body); if (!parsed.success) throw new TaggerError('INVALID_INPUT');
     const run = 'requestKey' in parsed.data ? await startTaggers(target, parsed.data.requestKey, parsed.data.models) : await cancelTaggers(target, parsed.data.id);
