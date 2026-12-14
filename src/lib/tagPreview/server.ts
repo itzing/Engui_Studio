@@ -45,7 +45,7 @@ async function recover(rows: TagPreview[]) {
   }));
 }
 async function rowsFor(assetId: string) {
-  return recover(await prisma.tagModelPreview.findMany({ where: { assetId, workspaceId: requireWorkspaceId() }, orderBy: { modelKey: 'asc' } }));
+  return recover(await prisma.tagModelPreview.findMany({ where: { assetId, workspaceId: requireWorkspaceId(), modelKey: { in: TAG_MODELS.map(model => model.id) } }, orderBy: { modelKey: 'asc' } }));
 }
 function collection(rows: TagPreview[], asset: PreviewAsset, tags: TagDefinition[]): TagPreviewCollection {
   return { models: publicTagModels(), previews: rows.map(row => view(row, asset, tags)) };

@@ -6,27 +6,6 @@
     "safety_reserve": 128,
     "output_limit": 1024
   },
-  "gemma4-e2b-qat": {
-    "model": "gemma4-e2b-qat",
-    "context": 4096,
-    "image_reserve": 2048,
-    "safety_reserve": 128,
-    "output_limit": 1024
-  },
-  "qwen35-4b-heretic": {
-    "model": "qwen35-4b-heretic",
-    "context": 4096,
-    "image_reserve": 2048,
-    "safety_reserve": 128,
-    "output_limit": 1024
-  },
-  "joycaption-beta-one-8b": {
-    "model": "joycaption-beta-one-8b",
-    "context": 4096,
-    "image_reserve": 2048,
-    "safety_reserve": 128,
-    "output_limit": 1024
-  },
   "qwen3-vl-32b-runpod": {
     "model": "qwen3-vl-32b-abliterated-q8",
     "context": 16384,

@@ -35,7 +35,7 @@ beforeEach(async () => {
    generationSnapshot: JSON.stringify({ prompt: 'A blue circle', videoPrompt: type === 'video' ? 'Circle rotates' : undefined, sourceImageGenerationSnapshot: { prompt: 'Source blue circle' } }),
    userTags: '["manual-shape"]', autoTags: '["legacy"]' } });
  for (const [id, source, enabled] of [['blue', 'visual', true], ['round', 'both', true], ['motion', 'prompt', true], ['disabled', 'visual', false]] as const) await db.tagDefinition.create({ data: { id, workspaceId: wa, name: id, normalizedName: id, source, enabled } });
- mocks.config.mockReset().mockResolvedValue({ baseUrl: 'http://127.0.0.1:8013', model: 'synthetic-vision', apiKey: '' });
+ mocks.config.mockReset().mockImplementation(async id => ({ baseUrl: 'http://127.0.0.1:8013', model: 'synthetic-vision', apiKey: '', provider: id === 'qwen3-vl-32b-runpod' ? 'runpod' : 'local' }));
  mocks.prepare.mockReset().mockResolvedValue(undefined); mocks.load.mockReset().mockResolvedValue(undefined); mocks.image.mockReset().mockResolvedValue('data:image/png;base64,synthetic');
  mocks.recognize.mockReset().mockImplementation(async (_config, tags, evidence) => ({visual:new Map(tags.filter((t:any)=>t.source!=='prompt'&&evidence.image).map((t:any)=>[t.id,'yes'])),prompt:new Map(tags.filter((t:any)=>t.source!=='visual'&&evidence.prompt).map((t:any)=>[t.id,'yes']))}));
 });
@@ -133,18 +133,18 @@ describe('manual mobile tag preview with synthetic data', () => {
  it('cascades deleted assets without touching other workspaces',async()=>{
    await start();await settle();await db.galleryAsset.delete({where:{id:'asset-a'}});expect(await db.tagModelPreview.count()).toBe(0);expect(await db.galleryAsset.count()).toBe(2);
  });
- it('runs four allowed models sequentially and preserves separate results without writing gallery tags',async()=>{
-   const ids=['qwen3-vl-8b-caption','gemma4-e2b-qat','qwen35-4b-heretic','joycaption-beta-one-8b'];
+ it('runs both allowed models sequentially and preserves separate results without writing gallery tags',async()=>{
+   const ids=['qwen3-vl-8b-caption','qwen3-vl-32b-runpod'];
    let active=0,peak=0; mocks.recognize.mockImplementation(async (_config,tags)=>{active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,2));active--;return {visual:new Map(tags.map((t:{id:string})=>[t.id,'yes'])),prompt:new Map(tags.map((t:{id:string})=>[t.id,'yes']))};});
    const before=await db.galleryAsset.findUnique({where:{id:'asset-a'}});
    const key=randomUUID();const response=await call('POST','asset-a',{requestKey:key,modelIds:ids});expect(response.status).toBe(202);
-   const started=await response.json();expect(started.previews).toHaveLength(4);expect(new Set(started.previews.map((p:any)=>p.comparisonId)).size).toBe(1);
+   const started=await response.json();expect(started.previews).toHaveLength(2);expect(new Set(started.previews.map((p:any)=>p.comparisonId)).size).toBe(1);
    await settle();const data=await (await call('GET')).json();expect(data.previews.every((p:any)=>p.status==='completed')).toBe(true);
-   expect(new Set(data.previews.map((p:any)=>p.inputFingerprint)).size).toBe(1);expect(peak).toBe(1);expect(mocks.recognize).toHaveBeenCalledTimes(4);expect(mocks.load).toHaveBeenCalledTimes(4);
+   expect(new Set(data.previews.map((p:any)=>p.inputFingerprint)).size).toBe(1);expect(peak).toBe(1);expect(mocks.recognize).toHaveBeenCalledTimes(2);expect(mocks.load).toHaveBeenCalledTimes(1);
    expect(await db.galleryAsset.findUnique({where:{id:'asset-a'}})).toEqual(before);
-   await call('POST','asset-a',{requestKey:key,modelIds:ids});await settle();expect(mocks.load).toHaveBeenCalledTimes(4);
-   const other=data.previews.find((p:any)=>p.modelKey==='gemma4-e2b-qat');
-   await start();await settle();const next=await (await call('GET')).json();expect(next.previews).toHaveLength(4);expect(next.previews.find((p:any)=>p.modelKey==='gemma4-e2b-qat')).toEqual(other);
+   await call('POST','asset-a',{requestKey:key,modelIds:ids});await settle();expect(mocks.load).toHaveBeenCalledTimes(1);
+   const other=data.previews.find((p:any)=>p.modelKey==='qwen3-vl-32b-runpod');
+   await start();await settle();const next=await (await call('GET')).json();expect(next.previews).toHaveLength(2);expect(next.previews.find((p:any)=>p.modelKey==='qwen3-vl-32b-runpod')).toEqual(other);
  });
  it('runs cloud comparisons without starting or switching the local GPU service',async()=>{
    mocks.config.mockResolvedValue({provider:'runpod',baseUrl:'',model:'synthetic-cloud',apiKey:''});
@@ -156,28 +156,28 @@ describe('manual mobile tag preview with synthetic data', () => {
    expect((await (await call('GET')).json()).previews[0].status).toBe('completed');
  });
  it('rejects retired, unknown, duplicate and changed retry model selections',async()=>{
-   for (const modelIds of [['unknown'],['qwen35-2b-heretic'],['gemma4-e2b-qat','gemma4-e2b-qat'],[]]) expect((await call('POST','asset-a',{requestKey:randomUUID(),modelIds})).status).toBe(400);
+   for (const modelIds of [['unknown'],['qwen35-2b-heretic'],['gemma4-e2b-qat'],['qwen35-4b-heretic'],['joycaption-beta-one-8b'],['qwen3-vl-32b-runpod','qwen3-vl-32b-runpod'],[]]) expect((await call('POST','asset-a',{requestKey:randomUUID(),modelIds})).status).toBe(400);
    expect(mocks.prepare).not.toHaveBeenCalled();expect(await db.tagModelPreview.count()).toBe(0);
    const key=randomUUID();await start('asset-a',key);await settle();
-   expect((await call('POST','asset-a',{requestKey:key,modelIds:['gemma4-e2b-qat']})).status).toBe(400);
+   expect((await call('POST','asset-a',{requestKey:key,modelIds:['qwen3-vl-32b-runpod']})).status).toBe(400);
  });
  it('continues the comparison after one model fails and retains completed models',async()=>{
    mocks.load.mockRejectedValueOnce(new Error('PRIVATE_SYNTHETIC_LOAD'));
-   await call('POST','asset-a',{requestKey:randomUUID(),modelIds:['qwen3-vl-8b-caption','gemma4-e2b-qat']});await settle();
+   await call('POST','asset-a',{requestKey:randomUUID(),modelIds:['qwen3-vl-8b-caption','qwen3-vl-32b-runpod']});await settle();
    const data=await (await call('GET')).json();expect(data.previews.find((p:any)=>p.modelKey==='qwen3-vl-8b-caption').status).toBe('failed');
-   expect(data.previews.find((p:any)=>p.modelKey==='gemma4-e2b-qat').status).toBe('completed');expect(JSON.stringify(data)).not.toContain('PRIVATE_SYNTHETIC_LOAD');
+   expect(data.previews.find((p:any)=>p.modelKey==='qwen3-vl-32b-runpod').status).toBe('completed');expect(JSON.stringify(data)).not.toContain('PRIVATE_SYNTHETIC_LOAD');
  });
  it('cancels the whole pending comparison and never starts queued models',async()=>{
    let release!:()=>void;mocks.prepare.mockReturnValueOnce(new Promise<void>(r=>{release=r;}));
-   const response=await call('POST','asset-a',{requestKey:randomUUID(),modelIds:['qwen3-vl-8b-caption','gemma4-e2b-qat']});
+   const response=await call('POST','asset-a',{requestKey:randomUUID(),modelIds:['qwen3-vl-8b-caption','qwen3-vl-32b-runpod']});
    const data=await response.json();expect((await call('DELETE','asset-a',{id:data.previews[0].id})).status).toBe(200);
    release();await settle();const next=await (await call('GET')).json();expect(next.previews.every((p:any)=>p.status==='cancelled')).toBe(true);expect(mocks.recognize).not.toHaveBeenCalled();
  });
  it('marks previous model results stale after dictionary changes while a rerun is current',async()=>{
-   await call('POST','asset-a',{requestKey:randomUUID(),modelIds:['qwen3-vl-8b-caption','gemma4-e2b-qat']});await settle();
+   await call('POST','asset-a',{requestKey:randomUUID(),modelIds:['qwen3-vl-8b-caption','qwen3-vl-32b-runpod']});await settle();
    await db.tagDefinition.update({where:{id:'blue'},data:{revision:2}});
    await start();await settle();const data=await (await call('GET')).json();
-   expect(data.previews.find((p:any)=>p.modelKey==='qwen3-vl-8b-caption').stale).toBe(false);expect(data.previews.find((p:any)=>p.modelKey==='gemma4-e2b-qat').stale).toBe(true);
+   expect(data.previews.find((p:any)=>p.modelKey==='qwen3-vl-8b-caption').stale).toBe(false);expect(data.previews.find((p:any)=>p.modelKey==='qwen3-vl-32b-runpod').stale).toBe(true);
    expect(new Set(data.previews.map((p:any)=>p.inputFingerprint)).size).toBe(2);
  });
  it('recovers queued comparisons from a previous process without automatically running',async()=>{
@@ -186,7 +186,7 @@ describe('manual mobile tag preview with synthetic data', () => {
  });
 
  it('accepts every advertised model together and rejects requests exceeding the registry',async()=>{
-   const ids=TAG_MODELS.map(model=>model.id);expect(ids).toHaveLength(5);
+   const ids=TAG_MODELS.map(model=>model.id);expect(ids).toHaveLength(2);
    const response=await call('POST','asset-a',{requestKey:randomUUID(),modelIds:ids});
    expect(response.status).toBe(202);await settle();
    const saved=(await (await call('GET')).json()).previews;
@@ -195,6 +195,18 @@ describe('manual mobile tag preview with synthetic data', () => {
    const count=mocks.recognize.mock.calls.length;
    expect((await call('POST','asset-a',{requestKey:randomUUID(),modelIds:[...ids,'extra']})).status).toBe(400);
    expect(mocks.recognize).toHaveBeenCalledTimes(count);
+ });
+
+ it('excludes retired previews before parsing their output and retains historical storage',async()=>{
+   await start();await settle();const current=await db.tagModelPreview.findFirstOrThrow();
+   for(const modelKey of ['gemma4-e2b-qat','qwen35-4b-heretic','joycaption-beta-one-8b']) {
+     await db.tagModelPreview.create({data:{...current,id:randomUUID(),modelKey,comparisonId:'retired-batch',createdAt:new Date('2099-01-01'),resultJson:'not-json'}});
+   }
+   const response=await call('GET');expect(response.status).toBe(200);const data=await response.json();
+   expect(data.models.map((m:any)=>m.id)).toEqual(['qwen3-vl-8b-caption','qwen3-vl-32b-runpod']);
+   expect(data.previews).toHaveLength(1);expect(data.previews[0].modelKey).toBe('qwen3-vl-8b-caption');
+   expect(await db.tagModelPreview.count()).toBe(4);
+   await start();await settle();expect(await db.tagModelPreview.count()).toBe(4);
  });
 
 });

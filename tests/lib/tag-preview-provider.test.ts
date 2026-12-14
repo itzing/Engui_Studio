@@ -9,7 +9,7 @@ import { prepareVision, loadVisionModel, recognizeTagTest, parseTagTestResult } 
 import { ensureHelperMode } from '@/lib/helperMode';
 import { parseDecisions, validateTagCount } from '@/lib/tagPreview/core';
 const tag=(id:string)=>({id,name:'Synthetic shape',description:'Neutral geometry',source:'visual' as const,enabled:true,revision:1});
-const config={baseUrl:'http://127.0.0.1:8013',model:'synthetic',apiKey:'',profileId:'joycaption-beta-one-8b'};
+const config={baseUrl:'http://127.0.0.1:8013',model:'synthetic',apiKey:'',profileId:'qwen3-vl-8b-caption'};
 const result=(count=1)=>({version:2,decisions:Object.fromEntries(Array.from({length:count},(_,i)=>['T'+i,{visual:'yes',prompt:'not_checked'}])),metrics:{visualPasses:1,promptPasses:0,maxBatchTags:count,contextTokens:4096}});
 afterEach(()=>{vi.unstubAllGlobals();mocks.remote.mockReset();mocks.spawn.mockReset();});
 describe('shared adaptive tagging adapter',()=>{

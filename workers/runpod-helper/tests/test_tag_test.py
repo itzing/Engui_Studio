@@ -79,6 +79,6 @@ class TagTests(unittest.TestCase):
   self.assertTrue(any(path=='/apply-template' for path,_ in calls));self.assertEqual(sum(path=='/tokenize' for path,_ in calls),2)
   self.assertNotIn('base64',json.dumps(calls))
  def test_profiles_are_bounded_and_all_supported(self):
-  self.assertEqual(len(PROFILES),5);self.assertEqual(PROFILES['qwen3-vl-32b-runpod']['context'],16384)
+  self.assertEqual(set(PROFILES),{'qwen3-vl-8b-caption','qwen3-vl-32b-runpod'});self.assertEqual(PROFILES['qwen3-vl-32b-runpod']['context'],16384)
   self.assertTrue(all(p['image_reserve']+p['safety_reserve']<p['context'] for p in PROFILES.values()))
 if __name__=='__main__':unittest.main()

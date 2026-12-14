@@ -41,14 +41,13 @@ describe('mobile manual model comparison',()=>{
    const first=screen.getByLabelText('Blue circle: '+models[0].label),other=screen.getByLabelText('Blue circle: '+models[1].label);
    expect(within(first).getByText('Matched')).toBeInTheDocument();expect(within(other).getAllByText('Not matched')).toHaveLength(2);
  });
- it('shows absent and failed tests as such, never as negative decisions',async()=>{
+ it('shows failed tests as failures, never as negative decisions',async()=>{
    fetchMock.mockResolvedValueOnce(json([completed,{...second(),status:'failed',errorCode:'INVALID_OUTPUT',result:null}]));mount();await screen.findByText('2 matched tags');
-   fireEvent.click(screen.getByRole('button',{name:'Select all models'}));
    expect(within(screen.getByLabelText('Blue circle: '+models[1].label)).getAllByText('Failed')).toHaveLength(2);
-   expect(screen.queryByLabelText('Blue circle: '+models[2].label)).not.toBeInTheDocument();
-   expect(screen.getByRole('checkbox',{name:models[2].label})).toBeChecked();
+   expect(screen.getAllByRole('checkbox')).toHaveLength(2);
    expect(screen.getByRole('option',{name:'Differences only'})).toBeDisabled();
  });
+
  it('cancels the current comparison using an opaque row ID',async()=>{
    fetchMock.mockResolvedValueOnce(json([{...completed,status:'queued',result:null}]));mount();
    const cancel=await screen.findByRole('button',{name:'Cancel test'});fetchMock.mockResolvedValueOnce(json([{...completed,status:'cancelled',result:null}]));fireEvent.click(cancel);
@@ -81,75 +80,87 @@ describe('mobile manual model comparison',()=>{
    expect(JSON.parse(fetchMock.mock.calls[1][1].body).modelIds).toEqual([DEFAULT_TAG_MODEL,'qwen3-vl-32b-runpod']);
  });
  it('disables submission when no model is selected',async()=>{mount();await ready();pick(0);expect(screen.getByRole('button',{name:'Test tags'})).toBeDisabled();});
- it('restores the latest local/cloud comparison on re-entry without showing an older default result',async()=>{
+ it('restores the latest available test independently of next selection and older results',async()=>{
    const older={...completed,comparisonId:'older-batch',stale:true};
-   const latest=[3,4].map(index=>({...completed,id:'recent-'+index,modelKey:models[index].id,modelLabel:models[index].label,comparisonId:'latest-batch',createdAt:'2026-12-14T06:31:40Z',updatedAt:'2026-12-14T06:32:49Z'}));
-   fetchMock.mockImplementation(()=>Promise.resolve(json([older,...latest])));
-   const view=mount();await screen.findByLabelText(models[4].label+' status');
-   for(const index of [3,4]) expect(screen.getByRole('checkbox',{name:models[index].label})).toBeChecked();
+   const latest={...second(),comparisonId:'latest-batch',createdAt:'2026-12-14T06:31:40Z',updatedAt:'2026-12-14T06:32:49Z'};
+   fetchMock.mockImplementation(()=>Promise.resolve(json([older,latest])));
+   const view=mount();await screen.findByLabelText(models[1].label+' status');
+   expect(screen.getByRole('checkbox',{name:models[1].label})).toBeChecked();
    expect(screen.getByRole('checkbox',{name:models[0].label})).not.toBeChecked();
    expect(screen.queryByLabelText(models[0].label+' status')).not.toBeInTheDocument();
    expect(screen.queryByText(/outdated or use different inputs/)).not.toBeInTheDocument();
-   pick(3);pick(4);pick(1);
-   expect(screen.getByLabelText(models[3].label+' status')).toBeInTheDocument();
-   expect(screen.getByLabelText(models[4].label+' status')).toBeInTheDocument();
-   expect(screen.getByRole('button',{name:'Test tags'})).toBeEnabled();
+   pick(1);pick(0);
+   expect(screen.getByLabelText(models[1].label+' status')).toBeInTheDocument();
+   expect(screen.getByRole('button',{name:'Test again'})).toBeEnabled();
    fireEvent.change(screen.getByRole('combobox',{name:'Saved results scope'}),{target:{value:'all'}});
    expect(screen.getByLabelText(models[0].label+' status')).toBeInTheDocument();
    expect(screen.getByText(/outdated or use different inputs/)).toBeInTheDocument();
-   view.unmount();mount();await screen.findByLabelText(models[4].label+' status');
+   view.unmount();mount();await screen.findByLabelText(models[1].label+' status');
    expect(screen.getByRole('combobox',{name:'Saved results scope'})).toHaveValue('latest');
    expect(screen.queryByLabelText(models[0].label+' status')).not.toBeInTheDocument();
-   expect(screen.getByRole('checkbox',{name:models[3].label})).toBeChecked();
+   expect(screen.getByRole('checkbox',{name:models[1].label})).toBeChecked();
    expect(fetchMock.mock.calls.every(c=>!c[1]?.method||c[1].method==='GET')).toBe(true);
  });
+
  it('keeps a local/cloud test visible after leaving while pending and returning after completion',async()=>{
-   const rows=[3,4].map(index=>({...completed,id:'pending-'+index,modelKey:models[index].id,modelLabel:models[index].label}));
+   const rows=[0,1].map(index=>({...completed,id:'pending-'+index,modelKey:models[index].id,modelLabel:models[index].label}));
    fetchMock.mockResolvedValueOnce(json(rows.map(row=>({...row,status:'queued',result:null}))));
    const view=mount();await screen.findByRole('button',{name:'Cancel test'});
-   expect(screen.getByLabelText(models[4].label+' status')).toHaveTextContent('Queued');view.unmount();
-   fetchMock.mockResolvedValueOnce(json(rows));mount();await screen.findByLabelText(models[4].label+' status');
-   expect(screen.getByLabelText(models[4].label+' status')).toHaveTextContent('matched tags');
-   expect(screen.getByLabelText(models[3].label+' status')).toHaveTextContent('matched tags');
+   expect(screen.getByLabelText(models[1].label+' status')).toHaveTextContent('Queued');view.unmount();
+   fetchMock.mockResolvedValueOnce(json(rows));mount();await screen.findByLabelText(models[1].label+' status');
+   expect(screen.getByLabelText(models[1].label+' status')).toHaveTextContent('matched tags');
+   expect(screen.getByLabelText(models[0].label+' status')).toHaveTextContent('matched tags');
    expect(screen.queryByRole('button',{name:'Cancel test'})).not.toBeInTheDocument();
    expect(fetchMock.mock.calls).toHaveLength(2);
  });
  it('polls the displayed comparison without overwriting next-test checkbox edits',async()=>{
    vi.useFakeTimers();
-   const row={...completed,modelKey:models[3].id,modelLabel:models[3].label};
+   const row={...completed,modelKey:models[0].id,modelLabel:models[0].label};
    fetchMock.mockResolvedValueOnce(json([{...row,status:'running',result:null}])).mockResolvedValueOnce(json([row]));
-   mount();await act(async()=>{});pick(3);pick(4);
+   mount();await act(async()=>{});pick(0);pick(1);
    await act(async()=>{await vi.advanceTimersByTimeAsync(2500);});
-   expect(screen.getByRole('checkbox',{name:models[4].label})).toBeChecked();
-   expect(screen.getByRole('checkbox',{name:models[3].label})).not.toBeChecked();
-   expect(screen.getByLabelText(models[3].label+' status')).toHaveTextContent('matched tags');
+   expect(screen.getByRole('checkbox',{name:models[1].label})).toBeChecked();
+   expect(screen.getByRole('checkbox',{name:models[0].label})).not.toBeChecked();
+   expect(screen.getByLabelText(models[0].label+' status')).toHaveTextContent('matched tags');
    expect(fetchMock.mock.calls).toHaveLength(2);
  });
  it('resets restored selection and result scope when the asset changes',async()=>{
-   const cloud={...completed,modelKey:models[4].id,modelLabel:models[4].label};
-   fetchMock.mockResolvedValueOnce(json([cloud]));const view=mount();await screen.findByLabelText(models[4].label+' status');
+   const cloud={...completed,modelKey:models[1].id,modelLabel:models[1].label};
+   fetchMock.mockResolvedValueOnce(json([cloud]));const view=mount();await screen.findByLabelText(models[1].label+' status');
    fireEvent.change(screen.getByRole('combobox',{name:'Saved results scope'}),{target:{value:'all'}});
-   fetchMock.mockResolvedValueOnce(json([second()]));view.rerender(React.createElement(MobileTagPreview,{assetId:'asset-b'}));
-   await screen.findByLabelText(models[1].label+' status');
-   expect(screen.getByRole('checkbox',{name:models[1].label})).toBeChecked();
-   expect(screen.getByRole('checkbox',{name:models[4].label})).not.toBeChecked();
+   fetchMock.mockResolvedValueOnce(json([completed]));view.rerender(React.createElement(MobileTagPreview,{assetId:'asset-b'}));
+   await screen.findByLabelText(models[0].label+' status');
+   expect(screen.getByRole('checkbox',{name:models[0].label})).toBeChecked();
+   expect(screen.getByRole('checkbox',{name:models[1].label})).not.toBeChecked();
    expect(screen.getByRole('combobox',{name:'Saved results scope'})).toHaveValue('latest');
-   expect(screen.queryByLabelText(models[4].label+' status')).not.toBeInTheDocument();
+   expect(screen.queryByLabelText(models[1].label+' status')).not.toBeInTheDocument();
  });
  it('shows a newly submitted comparison even when viewing all saved models',async()=>{
    fetchMock.mockResolvedValueOnce(json([completed]));mount();await screen.findByText('2 matched tags');
-   fireEvent.change(screen.getByRole('combobox',{name:'Saved results scope'}),{target:{value:'all'}});pick(0);pick(4);
-   const cloud={...completed,id:'cloud-run',modelKey:models[4].id,modelLabel:models[4].label,comparisonId:'cloud-batch',createdAt:'2026-12-14T00:00:00Z',status:'queued' as const,result:null};
+   fireEvent.change(screen.getByRole('combobox',{name:'Saved results scope'}),{target:{value:'all'}});pick(0);pick(1);
+   const cloud={...completed,id:'cloud-run',modelKey:models[1].id,modelLabel:models[1].label,comparisonId:'cloud-batch',createdAt:'2026-12-14T00:00:00Z',status:'queued' as const,result:null};
    fetchMock.mockResolvedValueOnce(json([completed,cloud]));fireEvent.click(screen.getByRole('button',{name:'Test tags'}));
-   await screen.findByLabelText(models[4].label+' status');
+   await screen.findByLabelText(models[1].label+' status');
    expect(screen.getByRole('combobox',{name:'Saved results scope'})).toHaveValue('latest');
    expect(screen.queryByLabelText(models[0].label+' status')).not.toBeInTheDocument();
-   expect(JSON.parse(fetchMock.mock.calls[1][1].body).modelIds).toEqual([models[4].id]);
+   expect(JSON.parse(fetchMock.mock.calls[1][1].body).modelIds).toEqual([models[1].id]);
  });
  it('supports a legacy result without a comparison ID',async()=>{
    fetchMock.mockResolvedValueOnce(json([{...second(),comparisonId:null}]));mount();await screen.findByLabelText(models[1].label+' status');
    expect(screen.getByRole('checkbox',{name:models[1].label})).toBeChecked();
    expect(screen.getByRole('button',{name:'Test again'})).toBeEnabled();
+ });
+
+ it('filters retired choices and pending/results from older API responses without inference',async()=>{
+   const retired=['gemma4-e2b-qat','qwen35-4b-heretic','joycaption-beta-one-8b'];
+   fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({success:true,models:[...models,...retired.map(id=>({id,label:id,shortLabel:id}))],previews:retired.map((modelKey,index)=>({...completed,id:'retired-'+index,modelKey,modelLabel:modelKey,status:index===0?'running':'completed',createdAt:'2099-01-01'}))})));
+   mount();await ready();
+   expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+   for(const id of retired) expect(screen.queryByText(id)).not.toBeInTheDocument();
+   expect(screen.getByText('No saved tests yet.')).toBeInTheDocument();
+   expect(screen.queryByRole('button',{name:'Cancel test'})).not.toBeInTheDocument();
+   expect(screen.queryByRole('combobox',{name:'Saved results scope'})).not.toBeInTheDocument();
+   expect(fetchMock).toHaveBeenCalledTimes(1);
  });
 
 });

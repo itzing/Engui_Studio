@@ -13,10 +13,12 @@ const verdictClass: Record<Verdict, string> = { yes: 'text-emerald-500', no: 'te
 const isPending = (row: TagPreviewView) => row.status === 'running' || row.status === 'queued';
 const matches = (row: TagPreviewView) => row.result?.tags.filter(tag => tag.visual === 'yes' || tag.prompt === 'yes').length || 0;
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
-const readCollection = (data: { models?: TagPreviewCollection['models']; previews?: TagPreviewView[]; preview?: TagPreviewView | null }): TagPreviewCollection => ({
-  models: data.models || publicTagModels(),
-  previews: data.previews || (data.preview ? [data.preview] : []),
-});
+const readCollection = (data: { models?: TagPreviewCollection['models']; previews?: TagPreviewView[]; preview?: TagPreviewView | null }): TagPreviewCollection => {
+  // Retired models must not reappear through older server responses or saved rows.
+  const models = publicTagModels().filter(model => !data.models || data.models.some(item => item.id === model.id));
+  const available = new Set<string>(models.map(model => model.id));
+  return { models, previews: (data.previews || (data.preview ? [data.preview] : [])).filter(row => available.has(row.modelKey)) };
+};
 // Restore the latest test from persisted metadata, not from a browser-only selection.
 const latestTestModels = (collection: TagPreviewCollection) => {
   const available = new Set<string>(collection.models.map(model => model.id));

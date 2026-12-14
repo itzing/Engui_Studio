@@ -33,7 +33,7 @@ jobs:
           docker build -f workers/runpod-helper/Dockerfile.update --progress=plain --label org.opencontainers.image.source=https://github.com/itzing/Engui_Studio --label org.opencontainers.image.revision="$GITHUB_SHA" -t itzing/engui-qwen3-helper:build-"$GITHUB_SHA" workers/runpod-helper 2>&1 | tee build.log
       - name: Verify baked files and runtime without networking
         run: |
-          docker run --rm --network none --entrypoint python3 itzing/engui-qwen3-helper:build-"$GITHUB_SHA" -c "import json,hashlib,os; from pathlib import Path; import runpod,cryptography,boto3; from handler import validate_chat; from tag_test import execute_tag_test, PROFILES; assert len(PROFILES)==5; d=json.load(open('weights.lock.json')); assert all(Path('/models',f['name']).stat().st_size==f['size'] for f in d['files']); assert Path('/opt/llama/bin/llama-server').exists(); assert os.environ['HF_HUB_OFFLINE']=='1'; print('OFFLINE_FILES_VERIFIED')"
+          docker run --rm --network none --entrypoint python3 itzing/engui-qwen3-helper:build-"$GITHUB_SHA" -c "import json,hashlib,os; from pathlib import Path; import runpod,cryptography,boto3; from handler import validate_chat; from tag_test import execute_tag_test, PROFILES; assert set(PROFILES)=={'qwen3-vl-8b-caption','qwen3-vl-32b-runpod'}; d=json.load(open('weights.lock.json')); assert all(Path('/models',f['name']).stat().st_size==f['size'] for f in d['files']); assert Path('/opt/llama/bin/llama-server').exists(); assert os.environ['HF_HUB_OFFLINE']=='1'; print('OFFLINE_FILES_VERIFIED')"
       - name: Publish immutable image
         run: |
           set -o pipefail
