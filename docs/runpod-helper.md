@@ -1,4 +1,4 @@
-# Protected RunPod helper (ENGUI-641)
+# Protected RunPod helper (ENGUI-641 / ENGUI-643)
 
 Qwen3-VL-32B Instruct Abliterated Q8 plus F16 projector is one multimodal endpoint for Text Helper, Vision Helper and Mobile Details manual tag comparison. English-only synthetic technical validation; the owner alone judges recognition quality.
 
@@ -28,3 +28,5 @@ Model profiles in `tag_profiles.json` cap context at local4096/cloud16384 and at
 Visual and prompt evidence are separate internal passes; source restrictions and missing prompts are preserved. All batches must validate before a successful combined result is returned. Unfinished/error cases never become negative decisions. Limits remain100 enabled definitions and8000 saved-prompt characters; the selected model may impose a tighter token budget. Vocabulary/raw answers remain private. Rule revision marks earlier previews outdated; no automatic rerun.
 
 Worker update reuses the immutable original baked model/runtime layers via `Dockerfile.update`; no startup downloads or new network volumes. Deploy worker first, verify ordinary chat and a synthetic multi-pass encrypted tag job, then deploy Engui. Roll back Engui before restoring the old worker if needed. No whole-gallery processing or Desktop/MCP expansion.
+
+`runpod-helper-admin.ts update <repository@sha256>` changes only the existing named endpoint image after active-work checks. Preserve its previous-image receipt and deploy worker before app; ENGUI-643 requires no database migration.

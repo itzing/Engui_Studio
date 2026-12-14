@@ -18,13 +18,13 @@ Restore previous .next; additive preview table can remain unused. Keep migration
 ## Shipped behavior
 Mobile Gallery: open an image/video’s Details and use Test tags there. Owner15332 removed the tile action to reduce Gallery overhead; old standalone test links redirect to Details. Opening the page never starts recognition automatically. Leaving the page does not cancel the test; reopening retrieves the latest preview. Test again replaces that preview, never Gallery tags. Cancellation is available during model startup as well as inference.
 
-The local installed Vision Prompt Helper is reused; its existing mode controller switches off the text helper before vision to fit GPU memory. Only local port 8013 is supported by this first adapter. The initial single-model stage used no downloads or cloud calls; the comparison stage below installs three additional local models. No cloud inference is used.
+The local installed Vision Prompt Helper is reused; its existing mode controller switches off the text helper before vision to fit GPU memory. The initial adapter used only local port 8013, with no downloads or cloud calls. Later comparison stages added local models and the separately selectable encrypted RunPod provider described below.
 
-Technical limits for this first preview: up to 100 enabled definitions, batches of at most 8, 8000 saved-prompt characters when prompt evidence is requested, static local PNG/JPEG/WebP up to 25 MiB/40 MP, downscaled to a maximum 768-pixel edge for inference. Input beyond limits produces a fixed error rather than silent truncation. One manual comparison at a time; 15-minute timeout per model. Video bytes are never opened; unavailable covers produce an explicit error. `both` permits either source, while the result keeps each evidence decision separate.
+Current technical limits: up to 100 enabled definitions, adaptive per-model token-budget batches, 8000 saved-prompt characters when prompt evidence is requested, static local PNG/JPEG/WebP up to 25 MiB/40 MP, downscaled to a maximum 768-pixel edge for inference. Input beyond limits produces a fixed error rather than silent truncation. One manual comparison at a time; 15-minute timeout per model. Video bytes are never opened; unavailable covers produce an explicit error. `both` permits either source, while the result keeps each evidence decision separate.
 
 Tests use artificial shapes only. The owner evaluates actual recognition quality in the UI. Do not fetch production content or results during later troubleshooting; use sanitized codes and status/timing metadata.
 
-Owner15336 / ENGUI-638: doubled the saved-prompt character ceiling to 8000. This does not change the local model context (4096 tokens) or its 300-token output budget; character and tokenizer limits are distinct. Combined video/source prompts include the two-newline separator. No silent truncation.
+Owner15336 / ENGUI-638: doubled the saved-prompt character ceiling to 8000. That change retained the local model context (4096 tokens) and then-current 300-token output budget; ENGUI-643 subsequently replaced the fixed output budget with adaptive sizing. Character and tokenizer limits are distinct. Combined video/source prompts include the two-newline separator. No silent truncation.
 
 
 ## Model comparison — ENGUI-639
@@ -45,6 +45,9 @@ Owner request 2026-12-13 replaces Qwen3.5 2B with JoyCaption Beta One 8B. Curren
 JoyCaption uses the pinned matching Q4 GGUF and F16 projector from concedo; the installed CUDA runtime is unchanged. The new stable key prevents old Qwen2B results being relabelled as JoyCaption. Retired model requests are rejected; historical rows are retained, not displayed as current-model results. Qwen2B weights remain only to support the one previous build/preset rollback.
 No quality claims are made from synthetic protocol checks. The owner alone evaluates real recognition quality. The existing direct tag-definition classification contract and separate visual/prompt evidence remain unchanged.
 
+
+## RunPod comparison — ENGUI-641
+The fifth selectable model is RunPod Qwen3-VL 32B Q8. Local models remain available, with no automatic paid fallback. The same protected endpoint also serves independently selectable Text and Vision Helpers; see [Protected RunPod helper](runpod-helper.md).
 
 ## Saved comparison restoration — ENGUI-642
 Owner15437: Mobile Details restores the latest persisted comparison (including local + RunPod) on entry. `Models to test` selects only the next explicit run; it never hides saved results. `Saved results` defaults to `Latest test` and can show `All saved models`. Old unrelated results no longer replace the latest comparison on re-entry. Checkbox edits survive status polling; workspace/asset changes restore the appropriate scoped test. Opening, selecting or filtering never submits inference.
