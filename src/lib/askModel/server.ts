@@ -22,7 +22,7 @@ const global = globalThis as typeof globalThis & { enguiAskModelRuntime?: Runtim
 const runtime = global.enguiAskModelRuntime ??= { instance: randomUUID() };
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const targetKey = (target: AskTarget) => JSON.stringify([target.kind, target.targetId, target.outputId]);
-async function source(target: AskTarget) {
+export async function resolveAskSource(target: AskTarget) {
   const workspaceId = requireWorkspaceId();
   if (target.kind === 'gallery') {
     if (target.outputId) throw new AskError('INVALID_INPUT');
@@ -46,13 +46,13 @@ export async function recoverAskRuns() {
   }
 }
 export async function getAsk(target: AskTarget) {
-  const input = await source(target); await recoverAskRuns();
+  const input = await resolveAskSource(target); await recoverAskRuns();
   const row = await prisma.askModelRun.findFirst({ where: { workspaceId: requireWorkspaceId(), targetKey: targetKey(target) }, orderBy: { createdAt: 'desc' } });
   return row ? view(row, input.fingerprint) : null;
 }
 export async function startAsk(target: AskTarget, question: string, modelKey: string, requestKey: string) {
   if (!question.trim() || question.length > 4000 || !tagModel(modelKey)) throw new AskError('INVALID_INPUT');
-  const workspaceId = requireWorkspaceId(), input = await source(target), key = targetKey(target);
+  const workspaceId = requireWorkspaceId(), input = await resolveAskSource(target), key = targetKey(target);
   const signature = hash([key, question, modelKey]);
   await recoverAskRuns();
   const previous = await prisma.askModelRun.findFirst({ where: { workspaceId, requestKey } });
@@ -86,7 +86,7 @@ export async function startAsk(target: AskTarget, question: string, modelKey: st
   } catch (error) { releaseVisionTask(id); throw error; }
 }
 export async function cancelAsk(target: AskTarget, id: string) {
-  await source(target); const workspaceId = requireWorkspaceId();
+  await resolveAskSource(target); const workspaceId = requireWorkspaceId();
   const row = await prisma.askModelRun.findFirst({ where: { id, workspaceId, targetKey: targetKey(target) } });
   if (!row) throw new AskError('NOT_FOUND', 404);
   if (pendingAsk(row.status)) {

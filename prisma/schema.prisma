@@ -11,6 +11,7 @@ datasource db {
 }
 
 model Job {
+  joyTagRuns JoyTagRun[]
   askModelRuns AskModelRun[]
   id                        String    @id @default(uuid())
   userId                    String
@@ -124,6 +125,7 @@ model UsageStats {
 }
 
 model Workspace {
+  joyTagRuns JoyTagRun[]
   askModelRuns AskModelRun[]
   helperRuns HelperRun[]
   id          String   @id @default(uuid())
@@ -207,6 +209,7 @@ model PromptWildcard {
 }
 
 model GalleryAsset {
+  joyTagRuns JoyTagRun[]
   askModelRuns AskModelRun[]
   tagPreviews        TagPreview[]
   tagModelPreviews   TagModelPreview[]
@@ -1512,4 +1515,31 @@ model AskModelRun {
   @@index([workspaceId, targetKey, createdAt])
   @@index([status, instanceId])
   @@map("ask_model_runs")
+}
+
+
+model JoyTagRun {
+  id String @id
+  workspaceId String
+  targetKey String
+  assetId String?
+  jobId String?
+  outputId String
+  requestKey String
+  requestHash String
+  sourceHash String
+  instanceId String
+  resultJson String?
+  status String
+  errorCode String?
+  durationMs Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  asset GalleryAsset? @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  job Job? @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  @@unique([workspaceId, requestKey])
+  @@index([workspaceId, targetKey, createdAt])
+  @@index([status, instanceId])
+  @@map("joy_tag_runs")
 }

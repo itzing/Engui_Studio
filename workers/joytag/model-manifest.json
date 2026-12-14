@@ -1,0 +1,18 @@
+{
+  "repository": "fancyfeast/joytag",
+  "revision": "6b7f16331a6ccf0fdce37d5a9564715f6e772b22",
+  "files": {
+    "model.onnx": {
+      "sha256": "f85b7130e6e549b5b0822537007b7482e8c4c8e754c8d9a5bee08e27050e1097",
+      "bytes": 366116154
+    },
+    "top_tags.txt": {
+      "sha256": "32b1963a234af848643b2bbf47d8eff1f1c7889406810c57b980f41b2b9e01d0",
+      "bytes": 76752
+    },
+    "config.json": {
+      "sha256": "b53ee29a8f0d6353331f455fd640c70ef45e5bd979b656f7b9983cffa3724562",
+      "bytes": 330
+    }
+  }
+}

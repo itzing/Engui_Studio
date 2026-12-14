@@ -42,3 +42,7 @@ The owner explicitly accepts a trust-based working boundary. Do not introduce a 
 - Owner15477 (2026-12-14): retire Gemma E2B QAT, Qwen3.5 4B Heretic and JoyCaption 8B from comparison, local router and installed weights. Only Qwen3-VL 8B Caption (local) and Qwen3-VL 32B (RunPod) remain selectable for tagging. Historical retired previews stay stored but hidden. Do not reinstall retired candidates without a new explicit owner request. Existing privacy/scope rules remain.
 
 - Owner15521 (2026-12-14): add private Ask model to Mobile Gallery Details and Mobile Job Details. Free-form English questions with one image/cover, Local/RunPod choice, durable background status and answers, cancellation. No automatic Gallery save, tag writes, Desktop or MCP additions. Existing technical-only/privacy rules apply to questions and answers too.
+
+- Owner15537 (2026-12-14): standalone local JoyTag button in Mobile Gallery/Job Details. Show its own built-in tag scores only, with NO mapping to the workspace dictionary and NO asset tag writes. Do not inspect owner inputs/results. This does not re-enable JoyCaption or authorize Desktop/MCP/bulk changes.
+
+- Owner follow-up to15537: JoyTag must use local GPU for speed, not CPU. Benchmark only synthetic inputs; do not silently fall back to CPU.
