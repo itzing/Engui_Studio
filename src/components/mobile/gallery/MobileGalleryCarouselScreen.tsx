@@ -4,6 +4,7 @@ import React from 'react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Film, Heart, Image as ImageIcon, Play, RotateCcw, Smartphone, X } from 'lucide-react';
+import MobileTagControls from './MobileTagControls';
 import MobileHeader from '@/components/mobile/MobileHeader';
 import MobileScreen from '@/components/mobile/MobileScreen';
 import { Button } from '@/components/ui/button';
@@ -48,6 +49,10 @@ export default function MobileGalleryCarouselScreen() {
   const router = useRouter();
   const { activeWorkspaceId, workspaces } = useStudio();
   const workspaceId = activeWorkspaceId || workspaces[0]?.id || null;
+  const [tagQuery,setTagQuery]=useState('');
+  const [tagBucket,setTagBucket]=useState('all');
+  const [flowEnabled,setFlowEnabled]=useState(false);
+  const tagFilter=useMemo(()=>({indexed:true,query:tagQuery,bucket:tagBucket as 'all'|'common'|'draft'|'upscale'}),[tagQuery,tagBucket]);
   const [videosEnabled, setVideosEnabled] = useState(true);
   const [imagesEnabled, setImagesEnabled] = useState(false);
   const [galleryViewEnabled, setGalleryViewEnabled] = useState(false);
@@ -134,6 +139,7 @@ export default function MobileGalleryCarouselScreen() {
   }, [persistSettings]);
   const handleTikTokToggle = useCallback((nextEnabled: boolean) => {
     setTiktokMode(nextEnabled);
+    if(nextEnabled)setFlowEnabled(false);
     persistSettings({ tiktokMode: nextEnabled });
   }, [persistSettings]);
   const handleLandscapeToggle = useCallback((nextEnabled: boolean) => {
@@ -200,6 +206,8 @@ export default function MobileGalleryCarouselScreen() {
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
         <section className="space-y-4 rounded-xl border border-border bg-card p-4">
+          <MobileTagControls workspaceId={workspaceId} query={tagQuery} onQuery={setTagQuery} options={{bucket:tagBucket,type:[...(videosEnabled?['video']:[]),...(imagesEnabled?['image']:[])].join(','),favoritesOnly:onlyFavorites,includeLandscape,includePortrait}} onOptions={o=>{if(o.bucket)setTagBucket(o.bucket);if(o.type){setVideosEnabled(o.type==='all'||o.type.includes('video'));setImagesEnabled(o.type==='all'||o.type.includes('image'));}if(o.favoritesOnly!==undefined)setOnlyFavorites(o.favoritesOnly);if(o.includeLandscape!==undefined)setIncludeLandscape(o.includeLandscape);if(o.includePortrait!==undefined)setIncludePortrait(o.includePortrait);}} />
+          <label className="flex min-h-12 items-center justify-between rounded border border-border px-3"><span>Flow</span><input aria-label="Flow mode" type="checkbox" checked={flowEnabled} onChange={e=>{setFlowEnabled(e.target.checked);if(e.target.checked)setTiktokMode(false);}} /></label>
           <div className="grid grid-cols-2 gap-2">
             <label className={`flex h-12 items-center justify-between rounded-lg border px-3 text-sm transition-colors ${videosEnabled ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-100' : 'border-border bg-background/60 text-foreground'}`}>
               <span className="inline-flex items-center gap-2">
@@ -351,6 +359,8 @@ export default function MobileGalleryCarouselScreen() {
             >
               <GalleryVideoCarousel
                 manageVideoLifecycle
+                galleryOrderFilter={tagFilter}
+                initialFlowMode={flowEnabled}
                 workspaceId={workspaceId}
                 onOpenAssetInfo={tiktokMode ? (assetId) => router.push(`/m/gallery/${encodeURIComponent(assetId)}`) : undefined}
                 initialVideosEnabled={playerVideosEnabled}

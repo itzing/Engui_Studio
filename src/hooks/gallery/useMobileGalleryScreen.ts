@@ -225,13 +225,13 @@ export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile')
       search.set('focusAssetId', options.focusAssetId);
     }
 
-    const response = await fetch(`/api/gallery/assets?${search.toString()}`, { cache: 'no-store' });
+    const response = await fetch(`${surface === 'mobile' ? '/api/mobile/visual-gallery' : '/api/gallery/assets'}?${search.toString()}`, { cache: 'no-store' });
     const data = await response.json() as GalleryPageResponse;
     if (!response.ok || !data.success || !Array.isArray(data.assets) || !data.pagination) {
       throw new Error(data.error || 'Failed to load gallery');
     }
     return data;
-  }, [effectiveWorkspaceId, favoritesOnly, query, selectedFilters, semanticFilter, showTrashed]);
+  }, [effectiveWorkspaceId, favoritesOnly, query, selectedFilters, semanticFilter, showTrashed, surface]);
 
   const mergePage = useCallback((pageNumber: number, data: GalleryPageResponse) => {
     if (!data.pagination) return;
@@ -356,6 +356,7 @@ export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile')
     setPositionRestoreTick((value) => value + 1);
   }, [effectiveWorkspaceId, surface]);
 
+  const applyMediaFilters = useCallback((filters: MediaFilter[]) => { setSelectedFilters(normalizeGalleryMediaFilters(filters)); }, []);
   const toggleMediaFilter = useCallback((filter: 'all' | MediaFilter) => {
     setSelectedFilters((prev) => {
       if (filter === 'all') {
@@ -663,6 +664,7 @@ export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile')
     showTrashed,
     favoritesOnly,
     toggleMediaFilter,
+    applyMediaFilters,
     toggleGalleryFavorites,
     toggleGalleryTrash,
     refresh,

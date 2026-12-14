@@ -1,6 +1,5 @@
 export const TAGGERS = [
   { key: 'eva02', name: 'WD EVA02', revision: 'b25b82a03f7282e41aa2f257a52c7583b710bd1c', count: 10861, threshold: 0.5296 },
-  { key: 'swinv2', name: 'WD SwinV2', revision: '627aef95638667ddcaa3ac8ae625e88ea5b02f51', count: 10861, threshold: 0.2653 },
 ] as const;
 export type TaggerKey = typeof TAGGERS[number]['key'];
 export const tagger = (key: string) => TAGGERS.find(model => model.key === key);
@@ -12,7 +11,7 @@ export type TaggerView = { id: string; status: string; models: ModelRun[]; error
 export const TAGGER_ERRORS = {
   INVALID_INPUT: 'The tagger request is invalid.',
   NOT_FOUND: 'This image or video result is unavailable in this workspace.',
-  BUSY: 'Another tagger comparison is running. Wait for it to finish or cancel it first.',
+  BUSY: 'The GPU tagging queue is busy. Wait for it to finish or pause gallery indexing first.',
   REQUEST_CONFLICT: 'This request key belongs to a different source or model selection. Refresh before retrying.',
   MEDIA_UNAVAILABLE: 'The image or video cover could not be prepared.',
   MODEL_UNAVAILABLE: 'The local GPU tagger could not start. Check available GPU memory and try again.',

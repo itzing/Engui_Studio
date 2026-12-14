@@ -125,6 +125,13 @@ model UsageStats {
 }
 
 model Workspace {
+  visualIndexFeeds GalleryTagFeed[]
+  visualIndexMeta GallerySearchMeta[]
+  visualIndexArchive VisualTagArchive[]
+  visualIndexTags VisualAssetTag[]
+  visualIndexItems VisualTagItem[]
+  visualIndexGenerations VisualTagGeneration[]
+  visualIndexSettings VisualTagSettings?
   joyTagRuns JoyTagRun[]
   askModelRuns AskModelRun[]
   helperRuns HelperRun[]
@@ -209,6 +216,10 @@ model PromptWildcard {
 }
 
 model GalleryAsset {
+  searchMeta GallerySearchMeta?
+  visualTagArchive VisualTagArchive?
+  visualIndexTags VisualAssetTag[]
+  visualIndexItems VisualTagItem[]
   joyTagRuns JoyTagRun[]
   askModelRuns AskModelRun[]
   tagPreviews        TagPreview[]
@@ -244,6 +255,7 @@ model GalleryAsset {
   @@index([workspaceId, contentHash])
   @@unique([workspaceId, bucket, membershipKey])
   @@index([sourceJobId])
+  @@index([workspaceId,trashed,bucket,addedToGalleryAt(sort: Desc),id(sort: Desc)], map: "gallery_visual_page")
   @@map("gallery_assets")
 }
 
@@ -1542,4 +1554,114 @@ model JoyTagRun {
   @@index([workspaceId, targetKey, createdAt])
   @@index([status, instanceId])
   @@map("joy_tag_runs")
+}
+
+model VisualTagSettings {
+  workspaceId String @id
+  activeId String?
+  buildingId String?
+  previousId String?
+  enabled Boolean @default(true)
+  revision Int @default(0)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@map("visual_tag_settings")
+}
+
+model VisualTagGeneration {
+  id String @id
+  workspaceId String
+  modelRevision String
+  threshold Float
+  status String
+  createdAt Float
+  publishedAt Float?
+  errorCode String?
+  items VisualTagItem[]
+  tags VisualAssetTag[]
+  @@index([workspaceId,status], map: "visual_generations_workspace")
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@map("visual_tag_generations")
+}
+
+model VisualTagItem {
+  generationId String
+  assetId String
+  workspaceId String
+  status String @default("queued")
+  attempts Int @default(0)
+  version Int @default(0)
+  leaseOwner String?
+  leaseUntil Float @default(0)
+  nextAttempt Float @default(0)
+  errorCode String?
+  sourceHash String?
+  scores Bytes?
+  durationMs Float?
+  updatedAt Float @default(0)
+  generation VisualTagGeneration @relation(fields: [generationId], references: [id], onDelete: Cascade)
+  asset GalleryAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  @@id([generationId,assetId])
+  @@index([status,nextAttempt,leaseUntil], map: "visual_items_queue")
+  @@index([workspaceId,generationId,status,assetId], map: "visual_items_workspace")
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@map("visual_tag_items")
+}
+
+model VisualAssetTag {
+  workspaceId String
+  generationId String
+  assetId String
+  tagId Int
+  score Float
+  generation VisualTagGeneration @relation(fields: [generationId], references: [id], onDelete: Cascade)
+  asset GalleryAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  tag VisualTagTerm @relation(fields: [tagId], references: [id])
+  @@id([generationId,assetId,tagId])
+  @@index([workspaceId,generationId,tagId,assetId], map: "visual_tags_lookup")
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@map("visual_asset_tags")
+}
+
+model VisualTagArchive {
+  workspaceId String
+  assetId String @id
+  userTags String?
+  autoTags String?
+  asset GalleryAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@map("visual_tag_archive")
+}
+
+model GallerySearchMeta {
+  assetId String @id
+  workspaceId String
+  width Int?
+  height Int?
+  orientation String @default("unknown")
+  asset GalleryAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  @@index([workspaceId,orientation,assetId], map: "gallery_meta_orientation")
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@map("gallery_search_meta")
+}
+
+model GalleryTagFeed {
+  id String @id
+  workspaceId String
+  name String
+  query String
+  optionsJson String @default("{}")
+  createdAt Float
+  updatedAt Float
+  @@index([workspaceId,updatedAt], map: "gallery_feeds_workspace")
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@map("gallery_tag_feeds")
+}
+
+model VisualTagTerm {
+  id Int @id
+  name String @unique
+  normalized String @unique
+  category String
+  tags VisualAssetTag[]
+  @@map("visual_tag_terms")
 }

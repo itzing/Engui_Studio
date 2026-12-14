@@ -116,6 +116,8 @@ type ResetFeedOptions = {
   seedNeighborCount?: number;
 };
 type GalleryOrderFilter = {
+  indexed?: boolean;
+  feedId?: string;
   bucket?: 'all' | 'common' | 'draft' | 'upscale';
   query?: string;
   includeTrashed?: boolean;
@@ -301,7 +303,8 @@ async function fetchCarouselFeedWindow(
     search.set('onlyTrashed', 'true');
   }
 
-  const response = await fetch(`/api/carousel/feed-window?${search.toString()}`, { cache: 'no-store' });
+  if (options.galleryOrderFilter?.feedId) search.set('feedId', options.galleryOrderFilter.feedId);
+  const response = await fetch(`${options.galleryOrderFilter?.indexed ? '/api/mobile/tag-feed-window' : '/api/carousel/feed-window'}?${search.toString()}`, { cache: 'no-store' });
   const data = await response.json() as CarouselFeedWindowResponse;
   if (!response.ok || !data.success || !data.pagination) {
     throw new Error(data.error || 'Failed to load carousel feed window');
@@ -369,6 +372,7 @@ type GalleryVideoCarouselProps = {
   movementAxis?: CarouselMovementAxis;
   initialGalleryViewEnabled?: boolean;
   initialTiktokMode?: boolean;
+  initialFlowMode?: boolean;
   currentGalleryAssetId?: string | null;
   galleryOrderFilter?: GalleryOrderFilter;
 };
@@ -391,6 +395,7 @@ export function GalleryVideoCarousel({
   movementAxis = 'horizontal',
   initialGalleryViewEnabled = false,
   initialTiktokMode = false,
+  initialFlowMode = false,
   currentGalleryAssetId = null,
   galleryOrderFilter,
 }: GalleryVideoCarouselProps) {
@@ -450,8 +455,8 @@ export function GalleryVideoCarousel({
   const dragStateRef = useRef<DragState>({ pointerId: null, startMain: 0, lastMain: 0, hasDragged: false });
   const keyboardScrubDirectionRef = useRef<0 | -1 | 1>(0);
   const suppressClickRef = useRef(false);
-  const [sourceVideos, setSourceVideos] = useState<GalleryCarouselAsset[]>([]);
-  const [sourceImages, setSourceImages] = useState<GalleryCarouselAsset[]>([]);
+  const [totalVideoCount, setTotalVideoCount] = useState(0);
+  const [totalImageCount, setTotalImageCount] = useState(0);
   const [activeSlots, setActiveSlots] = useState<CarouselSlot[]>([]);
   const [nextIndex, setNextIndex] = useState(0);
   const [speed, setSpeed] = useState(initialSpeed);
@@ -485,8 +490,6 @@ export function GalleryVideoCarousel({
 
   const remainingCount = Math.max(0, feedRef.current.length - nextIndex);
   const visibleCount = activeSlots.length;
-  const totalVideoCount = sourceVideos.length;
-  const totalImageCount = sourceImages.length;
   const totalMediaCount = totalVideoCount + totalImageCount;
   const visibleImageSlotCount = activeSlots.filter((slot) => slot.kind === 'images').length;
   const activeFlowProfile = useMemo(() => getActiveGalleryCarouselFlowProfile(flowSettings), [flowSettings]);
@@ -735,8 +738,43 @@ export function GalleryVideoCarousel({
     }
   }, [activateFlowQueueIndex, buildFlowQueueFromSource, clearFlowAdvanceTimer]);
 
-  const activateFlowRelative = useCallback((delta: -1 | 1, reason: 'auto' | 'manual' = 'manual') => {
+  const flowWindowPendingRef = useRef<Promise<Array<GalleryCarouselFeedItem<GalleryCarouselAsset, GalleryCarouselAsset>>> | null>(null);
+  const flowWindowStepsRef = useRef(0);
+  const feedEpochRef = useRef(0);
+  useEffect(() => () => { feedEpochRef.current++; }, [workspaceId, galleryOrderFilter]);
+  const prepareNextFlowWindow = useCallback(() => {
+    if (!workspaceId || !galleryOrderFilter?.indexed) return Promise.resolve([]);
+    if (flowWindowPendingRef.current) return flowWindowPendingRef.current;
+    const epoch = feedEpochRef.current;
+    const pagination = carouselWindowPaginationRef.current;
+    const more = pagination?.hasAfter && pagination.afterCursor !== null;
+    flowWindowPendingRef.current = fetchCarouselFeedWindow(workspaceId, {
+      source: 'galleryOrder', mode: 'flow', direction: more ? 'after' : 'around',
+      cursor: more ? pagination!.afterCursor : undefined,
+      seed: more ? carouselShuffleSeedRef.current : createCarouselShuffleSeed(),
+      includeVideos: videosEnabledRef.current, includeImages: imagesEnabledRef.current,
+      ratioFilter: ratioFilterRef.current, onlyFavorites: onlyFavoritesRef.current,
+      before: 0, after: 63, galleryOrderFilter,
+    }).then(data => {
+      if(epoch!==feedEpochRef.current)return [];
+      carouselWindowPaginationRef.current = data.pagination || null;
+      carouselShuffleSeedRef.current = data.seed || null;
+      return [...(data.previous || []), ...(data.current ? [data.current] : []), ...(data.next || [])];
+    }).catch(() => { setError('Could not refresh the feed. Retry playback.'); return []; });
+    return flowWindowPendingRef.current;
+  }, [workspaceId, galleryOrderFilter]);
+
+  const activateFlowRelative = useCallback(async (delta: -1 | 1, reason: 'auto' | 'manual' = 'manual') => {
     if (!flowModeRef.current || feedRef.current.length === 0) return;
+    const epoch=feedEpochRef.current;
+    if (galleryOrderFilter?.indexed && delta > 0) {
+      flowWindowStepsRef.current++;
+      if (isMixedFlow() && flowWindowStepsRef.current >= 48) void prepareNextFlowWindow();
+      if (isMixedFlow() && flowWindowStepsRef.current >= 64) {
+        const next = await prepareNextFlowWindow(); if(epoch!==feedEpochRef.current)return; flowWindowPendingRef.current = null; flowWindowStepsRef.current = 0;
+        if (next.length) { flowSourceFeedRef.current = next; const previous = mixedFlowHistoryRef.current[mixedFlowHistoryIndexRef.current]; const fresh = createGalleryMixedFlow(next, getGalleryFlowFeedEntryOrientation, getActiveGalleryCarouselFlowProfile(flowSettingsRef.current)); if (previous) { previous.pools = fresh.pools; } }
+      }
+    }
     if (isMixedFlow()) {
       const history = mixedFlowHistoryRef.current;
       const currentIndex = mixedFlowHistoryIndexRef.current;
@@ -762,7 +800,12 @@ export function GalleryVideoCarousel({
     let queue = feedRef.current;
     let targetIndex = flowQueueIndexRef.current + delta;
     const profile = getActiveGalleryCarouselFlowProfile(flowSettingsRef.current);
+    if (galleryOrderFilter?.indexed && delta > 0 && targetIndex >= queue.length - 8) void prepareNextFlowWindow();
     if (targetIndex >= queue.length) {
+      if (galleryOrderFilter?.indexed) {
+        const next = await prepareNextFlowWindow(); if(epoch!==feedEpochRef.current)return; flowWindowPendingRef.current = null;
+        if (next.length) { flowSourceFeedRef.current = next; queue = buildFlowQueueFromSource(next); feedRef.current = queue; setFlowQueueCount(queue.length); }
+      }
       if (profile.orderMode === 'random') {
         queue = buildFlowQueueFromSource();
         feedRef.current = queue;
@@ -774,7 +817,7 @@ export function GalleryVideoCarousel({
     }
     if (queue.length === 0) return;
     activateFlowQueueIndex(targetIndex, reason, delta);
-  }, [activateFlowQueueIndex, buildFlowQueueFromSource, isMixedFlow, renderMixedFlowState]);
+  }, [activateFlowQueueIndex, buildFlowQueueFromSource, isMixedFlow, renderMixedFlowState, galleryOrderFilter, prepareNextFlowWindow]);
 
   const rebuildActiveFlowQueue = useCallback((settings: GalleryCarouselFlowSettings = flowSettingsRef.current) => {
     const queue = buildFlowQueueFromSource(flowSourceFeedRef.current, settings);
@@ -803,9 +846,12 @@ export function GalleryVideoCarousel({
   ) => {
     mixedFlowHistoryRef.current = [];
     mixedFlowHistoryIndexRef.current = 0;
+    feedEpochRef.current++;
+    flowWindowPendingRef.current = null; flowWindowStepsRef.current = 0;
+    const epoch=feedEpochRef.current;
     if (!workspaceId) {
-      setSourceVideos([]);
-      setSourceImages([]);
+      setTotalVideoCount(0);
+      setTotalImageCount(0);
       carouselWindowPaginationRef.current = null;
       carouselShuffleSeedRef.current = null;
       flowSourceFeedRef.current = [];
@@ -826,7 +872,7 @@ export function GalleryVideoCarousel({
     clearFlowAdvanceTimer();
     try {
       const source: CarouselFeedSource = useFlowMode || useGalleryView ? 'galleryOrder' : 'shuffle';
-      const shuffleSeed = source === 'shuffle' ? createCarouselShuffleSeed() : null;
+      const shuffleSeed = source === 'shuffle' || galleryOrderFilter?.indexed ? createCarouselShuffleSeed() : null;
       const windowData = await fetchCarouselFeedWindow(workspaceId, {
         source,
         mode: useFlowMode ? 'flow' : 'carousel',
@@ -841,28 +887,16 @@ export function GalleryVideoCarousel({
         after: useFlowMode ? 0 : useGalleryView ? GALLERY_VIEW_WINDOW_SIDE_LIMIT : SHUFFLE_WINDOW_SIDE_LIMIT,
         galleryOrderFilter,
       });
+      if(epoch!==feedEpochRef.current)return;
       const feed = [
         ...(windowData.previous || []),
         ...(windowData.current ? [windowData.current] : []),
         ...(windowData.next || []),
       ];
       carouselWindowPaginationRef.current = windowData.pagination || null;
-      carouselShuffleSeedRef.current = source === 'shuffle' ? (windowData.seed || shuffleSeed) : null;
-      setSourceVideos(Array.from({ length: windowData.counts?.videos || 0 }, (_, index) => ({
-        id: `carousel-video-count-${index}`,
-        workspaceId,
-        type: 'video' as const,
-        originalUrl: '',
-        derivativeStatus: null,
-        addedToGalleryAt: '',
-      })));
-      setSourceImages(Array.from({ length: windowData.counts?.images || 0 }, (_, index) => ({
-        id: `carousel-image-count-${index}`,
-        workspaceId,
-        type: 'image' as const,
-        originalUrl: '',
-        addedToGalleryAt: '',
-      })));
+      carouselShuffleSeedRef.current = source === 'shuffle' || galleryOrderFilter?.indexed ? (windowData.seed || shuffleSeed) : null;
+      setTotalVideoCount(windowData.counts?.videos || 0);
+      setTotalImageCount(windowData.counts?.images || 0);
       if (useFlowMode) {
         resetFlowFeed(feed);
         return;
@@ -879,11 +913,11 @@ export function GalleryVideoCarousel({
       carouselShuffleSeedRef.current = null;
       flowSourceFeedRef.current = [];
       setFlowQueueCount(0);
-      setSourceVideos([]);
-      setSourceImages([]);
+      setTotalVideoCount(0);
+      setTotalImageCount(0);
       resetFeed([], 0);
     } finally {
-      setIsLoading(false);
+      if(epoch===feedEpochRef.current)setIsLoading(false);
     }
   }, [clearFlowAdvanceTimer, currentGalleryAssetId, galleryOrderFilter, resetFeed, resetFlowFeed, workspaceId]);
 
@@ -926,7 +960,7 @@ export function GalleryVideoCarousel({
           includeLandscape: false,
           includePortrait: true,
         }
-      : storedSettings;
+      : galleryOrderFilter?.indexed ? { ...storedSettings, flowMode: initialFlowMode, tiktokMode: initialTiktokMode, videosEnabled: initialVideosEnabled, imagesEnabled: initialImagesEnabled, includeLandscape: initialIncludeLandscape, includePortrait: initialIncludePortrait, onlyFavorites: initialOnlyFavorites } : storedSettings;
     const nextRatioFilter = {
       includeLandscape: effectiveSettings.includeLandscape,
       includePortrait: effectiveSettings.includePortrait,
@@ -952,7 +986,7 @@ export function GalleryVideoCarousel({
     scrubSpeedMultiplierRef.current = effectiveSettings.scrubSpeedMultiplier;
     setScrubSpeedMultiplier(effectiveSettings.scrubSpeedMultiplier);
     void loadAssets(effectiveSettings.videosEnabled, effectiveSettings.imagesEnabled, nextRatioFilter, effectiveSettings.onlyFavorites, effectiveSettings.galleryViewEnabled, effectiveSettings.flowMode);
-  }, [initialGalleryViewEnabled, initialImagesEnabled, initialIncludeLandscape, initialIncludePortrait, initialOnlyFavorites, initialScrubSpeedMultiplier, initialSpeed, initialTiktokMode, initialVideosEnabled, loadAssets, workspaceId]);
+  }, [initialFlowMode, initialGalleryViewEnabled, initialImagesEnabled, initialIncludeLandscape, initialIncludePortrait, initialOnlyFavorites, initialScrubSpeedMultiplier, initialSpeed, initialTiktokMode, initialVideosEnabled, loadAssets, workspaceId, galleryOrderFilter?.indexed]);
 
   useEffect(() => {
     pausedRef.current = paused;
@@ -984,7 +1018,7 @@ export function GalleryVideoCarousel({
     const pagination = carouselWindowPaginationRef.current;
     if (!pagination) return;
     const source: CarouselFeedSource = galleryViewEnabledRef.current ? 'galleryOrder' : 'shuffle';
-    const shuffleSeed = source === 'shuffle' ? carouselShuffleSeedRef.current : null;
+    const shuffleSeed = source === 'shuffle' || galleryOrderFilter?.indexed ? carouselShuffleSeedRef.current : null;
     if (source === 'shuffle' && !shuffleSeed) return;
     if (direction === 'before') {
       if (!pagination.hasBefore || pagination.beforeCursor === null || isLoadingBeforeWindowRef.current) return;
@@ -1051,6 +1085,19 @@ export function GalleryVideoCarousel({
         setActiveSlots(activeSlotsRef.current);
       } else {
         feedRef.current = [...feedRef.current, ...newItems];
+      }
+      if (galleryOrderFilter?.indexed && feedRef.current.length > 256 && activeSlotsRef.current.length) {
+        const cursorOf=(entry:typeof feedRef.current[number])=>(entry as typeof entry & {feedCursor?:number}).feedCursor;
+        if(direction==='after'){
+          const keepFrom=Math.min(nextIndexRef.current,...activeSlotsRef.current.map(s=>s.feedIndex));
+          const trim=Math.max(0,Math.min(feedRef.current.length-256,keepFrom-16));
+          const cursor=cursorOf(feedRef.current[trim]);
+          if(trim&&cursor!==undefined){feedRef.current=feedRef.current.slice(trim);nextIndexRef.current-=trim;activeSlotsRef.current=activeSlotsRef.current.map(s=>({...s,feedIndex:s.feedIndex-trim}));mergedPagination.hasBefore=true;mergedPagination.beforeCursor=cursor;setNextIndex(nextIndexRef.current);setActiveSlots(activeSlotsRef.current);}
+        }else{
+          const keepThrough=Math.max(nextIndexRef.current,...activeSlotsRef.current.map(s=>s.feedIndex));
+          const size=Math.max(256,keepThrough+17);const cursor=cursorOf(feedRef.current[Math.min(size,feedRef.current.length)-1]);
+          if(size<feedRef.current.length&&cursor!==undefined){feedRef.current=feedRef.current.slice(0,size);mergedPagination.hasAfter=true;mergedPagination.afterCursor=cursor;}
+        }
       }
       carouselWindowPaginationRef.current = mergedPagination;
     } catch (loadError) {

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { AudioLines, Clapperboard, Heart, Image as ImageIcon, Info, Loader2, PenSquare, Play, RefreshCw, Search, SlidersHorizontal, Sparkles, Tags, Trash2, Video } from 'lucide-react';
 import type { GalleryViewerBucket } from '@/components/workspace/GalleryFullscreenViewer';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import MobileTagControls from './MobileTagControls';
 import MobileScreen from '@/components/mobile/MobileScreen';
 import MobileGalleryPositionButton from './MobileGalleryPositionButton';
 import { Button } from '@/components/ui/button';
@@ -151,6 +152,7 @@ export default function MobileGalleryScreen() {
     showTrashed,
     favoritesOnly,
     toggleMediaFilter,
+    applyMediaFilters,
     toggleGalleryFavorites,
     toggleGalleryTrash,
     refresh,
@@ -458,9 +460,9 @@ export default function MobileGalleryScreen() {
           <div className="flex items-center gap-2">
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tags or asset id..." className="pl-9 text-base sm:text-sm" />
+              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tags…" className="pl-9 text-base sm:text-sm" />
             </div>
-            <Link href="/m/gallery/tags" aria-label="Tag dictionary" title="Tag dictionary" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted hover:text-foreground">
+            <Link href="/m/gallery/index" aria-label="Tag indexing" title="Tag indexing" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted hover:text-foreground">
               <Tags className="h-4 w-4" />
             </Link>
             <MobileGalleryPositionButton
@@ -471,6 +473,7 @@ export default function MobileGalleryScreen() {
               onClearAway={positionControl.clearAway}
             />
           </div>
+          <MobileTagControls workspaceId={workspaceId} query={query} onQuery={setQuery} options={{bucket:semanticFilter,type:selectedFilters.join(','),favoritesOnly}} onOptions={options=>{if(options.type)applyMediaFilters(options.type==='all'?['image','video','audio']:options.type.split(',').filter((t):t is 'image'|'video'|'audio'=>['image','video','audio'].includes(t)));if(options.bucket&&['all','common','draft','upscale'].includes(options.bucket))setSemanticFilter(options.bucket as typeof semanticFilter);if(options.favoritesOnly!==undefined&&options.favoritesOnly!==favoritesOnly)toggleGalleryFavorites();}} />
         </div>
 
         {isLoading ? (

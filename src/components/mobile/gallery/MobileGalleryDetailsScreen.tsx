@@ -11,6 +11,7 @@ import { Check, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, Heart, 
 import MobileHeader from '@/components/mobile/MobileHeader';
 import MobileScreen from '@/components/mobile/MobileScreen';
 import MobileTaggers from '@/components/mobile/MobileTaggers';
+import MobileGalleryTagStatus from './MobileGalleryTagStatus';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -43,6 +44,7 @@ export default function MobileGalleryDetailsScreen({ assetId }: { assetId: strin
   const fetch = useWorkspaceFetch();
   const router = useRouter();
   const { asset, isLoading, error, refresh, setAsset } = useMobileGalleryDetails(assetId);
+  const [indexedTags,setIndexedTags]=useState(false);
   const [tagsInput, setTagsInput] = useState('');
   const [isUpscaling, setIsUpscaling] = useState(false);
   const [promptMode, setPromptMode] = useState<GalleryPromptMode>(() => readDetailsPromptModePreference());
@@ -117,7 +119,7 @@ export default function MobileGalleryDetailsScreen({ assetId }: { assetId: strin
         });
 
         try {
-          const response = await fetch(`/api/gallery/assets?${search.toString()}`, { cache: 'no-store' });
+          const response = await fetch(`/api/mobile/visual-gallery?${search.toString()}`, { cache: 'no-store' });
           const data = await response.json();
           if (!response.ok || !data.success || !Array.isArray(data.assets) || !data.pagination) return null;
           const indexOnPage = targetIndex - ((data.pagination.page - 1) * data.pagination.limit);
@@ -309,7 +311,7 @@ export default function MobileGalleryDetailsScreen({ assetId }: { assetId: strin
                 </CardContent>
               </Card>
 
-              {(asset.type === 'image' || asset.type === 'video') && !asset.trashed ? <MobileTaggers kind="gallery" targetId={asset.id} /> : null}
+              {(asset.type === 'image' || asset.type === 'video') && !asset.trashed ? <><MobileGalleryTagStatus assetId={asset.id} onEnabled={setIndexedTags} /><MobileTaggers kind="gallery" targetId={asset.id} /></> : null}
 
               <Card>
                 <CardHeader className="pb-3">
@@ -358,11 +360,11 @@ export default function MobileGalleryDetailsScreen({ assetId }: { assetId: strin
                     </div>
                     <div className="whitespace-pre-wrap">{selectedPrompt || 'No prompt saved.'}</div>
                   </div>
-                  <div className="space-y-2">
+                  {!indexedTags ? <div className="space-y-2">
                     <div className="text-muted-foreground">Tags</div>
                     <Input value={tagsInput} onChange={(event) => setTagsInput(event.target.value)} placeholder="portrait, favorites, client-a" className="text-base sm:text-sm" />
                     <Button variant="outline" onClick={() => void saveTags()}>Save tags</Button>
-                  </div>
+                  </div> : <p className="text-xs text-muted-foreground">Search tags are managed by EVA02.</p>}
                 </CardContent>
               </Card>
 

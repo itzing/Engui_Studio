@@ -4,6 +4,8 @@ export async function register() {
     return;
   }
 
+  const { startVisualIndexWorker } = await import('@/lib/visualTags/worker');
+  startVisualIndexWorker();
   const { startHelperSupervisor } = await import('@/lib/runpodHelper/client');
   startHelperSupervisor();
   const { recoverTaggerRuns } = await import('@/lib/taggers/server');

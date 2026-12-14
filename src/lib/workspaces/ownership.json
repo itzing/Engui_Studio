@@ -7186,5 +7186,618 @@
         ]
       }
     ]
+  },
+  "VisualTagSettings": {
+    "table": "visual_tag_settings",
+    "owned": true,
+    "parent": null,
+    "operational": false,
+    "fields": [
+      {
+        "name": "workspaceId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "activeId",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "buildingId",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "previousId",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "enabled",
+        "type": "Boolean",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "revision",
+        "type": "Int",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspace",
+        "type": "Workspace",
+        "list": false,
+        "optional": false
+      }
+    ],
+    "relations": [
+      {
+        "field": "workspace",
+        "model": "Workspace",
+        "fields": [
+          "workspaceId"
+        ]
+      }
+    ]
+  },
+  "VisualTagGeneration": {
+    "table": "visual_tag_generations",
+    "owned": true,
+    "parent": null,
+    "operational": false,
+    "fields": [
+      {
+        "name": "id",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspaceId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "modelRevision",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "threshold",
+        "type": "Float",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "status",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "createdAt",
+        "type": "Float",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "publishedAt",
+        "type": "Float",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "errorCode",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "items",
+        "type": "VisualTagItem",
+        "list": true,
+        "optional": false
+      },
+      {
+        "name": "tags",
+        "type": "VisualAssetTag",
+        "list": true,
+        "optional": false
+      },
+      {
+        "name": "workspace",
+        "type": "Workspace",
+        "list": false,
+        "optional": false
+      }
+    ],
+    "relations": [
+      {
+        "field": "items",
+        "model": "VisualTagItem",
+        "fields": []
+      },
+      {
+        "field": "tags",
+        "model": "VisualAssetTag",
+        "fields": []
+      },
+      {
+        "field": "workspace",
+        "model": "Workspace",
+        "fields": [
+          "workspaceId"
+        ]
+      }
+    ]
+  },
+  "VisualTagItem": {
+    "table": "visual_tag_items",
+    "owned": true,
+    "parent": null,
+    "operational": false,
+    "fields": [
+      {
+        "name": "generationId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "assetId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspaceId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "status",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "attempts",
+        "type": "Int",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "version",
+        "type": "Int",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "leaseOwner",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "leaseUntil",
+        "type": "Float",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "nextAttempt",
+        "type": "Float",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "errorCode",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "sourceHash",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "scores",
+        "type": "Bytes",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "durationMs",
+        "type": "Float",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "updatedAt",
+        "type": "Float",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "generation",
+        "type": "VisualTagGeneration",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "asset",
+        "type": "GalleryAsset",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspace",
+        "type": "Workspace",
+        "list": false,
+        "optional": false
+      }
+    ],
+    "relations": [
+      {
+        "field": "generation",
+        "model": "VisualTagGeneration",
+        "fields": [
+          "generationId"
+        ]
+      },
+      {
+        "field": "asset",
+        "model": "GalleryAsset",
+        "fields": [
+          "assetId"
+        ]
+      },
+      {
+        "field": "workspace",
+        "model": "Workspace",
+        "fields": [
+          "workspaceId"
+        ]
+      }
+    ]
+  },
+  "VisualAssetTag": {
+    "table": "visual_asset_tags",
+    "owned": true,
+    "parent": null,
+    "operational": false,
+    "fields": [
+      {
+        "name": "workspaceId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "generationId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "assetId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "tagId",
+        "type": "Int",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "score",
+        "type": "Float",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "generation",
+        "type": "VisualTagGeneration",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "asset",
+        "type": "GalleryAsset",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "tag",
+        "type": "VisualTagTerm",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspace",
+        "type": "Workspace",
+        "list": false,
+        "optional": false
+      }
+    ],
+    "relations": [
+      {
+        "field": "generation",
+        "model": "VisualTagGeneration",
+        "fields": [
+          "generationId"
+        ]
+      },
+      {
+        "field": "asset",
+        "model": "GalleryAsset",
+        "fields": [
+          "assetId"
+        ]
+      },
+      {
+        "field": "tag",
+        "model": "VisualTagTerm",
+        "fields": [
+          "tagId"
+        ]
+      },
+      {
+        "field": "workspace",
+        "model": "Workspace",
+        "fields": [
+          "workspaceId"
+        ]
+      }
+    ]
+  },
+  "VisualTagArchive": {
+    "table": "visual_tag_archive",
+    "owned": true,
+    "parent": null,
+    "operational": false,
+    "fields": [
+      {
+        "name": "workspaceId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "assetId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "userTags",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "autoTags",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "asset",
+        "type": "GalleryAsset",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspace",
+        "type": "Workspace",
+        "list": false,
+        "optional": false
+      }
+    ],
+    "relations": [
+      {
+        "field": "asset",
+        "model": "GalleryAsset",
+        "fields": [
+          "assetId"
+        ]
+      },
+      {
+        "field": "workspace",
+        "model": "Workspace",
+        "fields": [
+          "workspaceId"
+        ]
+      }
+    ]
+  },
+  "GallerySearchMeta": {
+    "table": "gallery_search_meta",
+    "owned": true,
+    "parent": null,
+    "operational": false,
+    "fields": [
+      {
+        "name": "assetId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspaceId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "width",
+        "type": "Int",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "height",
+        "type": "Int",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "orientation",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "asset",
+        "type": "GalleryAsset",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspace",
+        "type": "Workspace",
+        "list": false,
+        "optional": false
+      }
+    ],
+    "relations": [
+      {
+        "field": "asset",
+        "model": "GalleryAsset",
+        "fields": [
+          "assetId"
+        ]
+      },
+      {
+        "field": "workspace",
+        "model": "Workspace",
+        "fields": [
+          "workspaceId"
+        ]
+      }
+    ]
+  },
+  "GalleryTagFeed": {
+    "table": "gallery_tag_feeds",
+    "owned": true,
+    "parent": null,
+    "operational": false,
+    "fields": [
+      {
+        "name": "id",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspaceId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "query",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "optionsJson",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "createdAt",
+        "type": "Float",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "updatedAt",
+        "type": "Float",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspace",
+        "type": "Workspace",
+        "list": false,
+        "optional": false
+      }
+    ],
+    "relations": [
+      {
+        "field": "workspace",
+        "model": "Workspace",
+        "fields": [
+          "workspaceId"
+        ]
+      }
+    ]
+  },
+  "VisualTagTerm": {
+    "table": "visual_tag_terms",
+    "owned": false,
+    "parent": null,
+    "operational": true,
+    "fields": [
+      {
+        "name": "id",
+        "type": "Int",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "name",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "normalized",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "category",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "tags",
+        "type": "VisualAssetTag",
+        "list": true,
+        "optional": false
+      }
+    ],
+    "relations": [
+      {
+        "field": "tags",
+        "model": "VisualAssetTag",
+        "fields": []
+      }
+    ]
   }
 }

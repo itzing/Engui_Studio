@@ -21,10 +21,10 @@ function Target({ kind, targetId, outputs = [], workspaceId }: Props & { workspa
 }
 function Result({ kind, targetId, outputId, workspaceId }: { kind: 'gallery' | 'jobs'; targetId: string; outputId: string; workspaceId: string }) {
   const [run, setRun] = useState<TaggerView | null>(null);
-  const [models, setModels] = useState<TaggerKey[]>(['eva02', 'swinv2']);
+  const [models, setModels] = useState<TaggerKey[]>(['eva02']);
   const [loading, setLoading] = useState(true), [writing, setWriting] = useState(false);
   const [error, setError] = useState(''), [refreshError, setRefreshError] = useState('');
-  const [thresholds, setThresholds] = useState<Record<TaggerKey, number>>({ eva02: 0.5296, swinv2: 0.2653 });
+  const [thresholds, setThresholds] = useState<Record<TaggerKey, number>>({ eva02: 0.5296 });
   const [search, setSearch] = useState(''), [mode, setMode] = useState('matched'), [limit, setLimit] = useState(50);
   const mounted = useRef(true), busy = useRef(false), generation = useRef(0), requestKey = useRef<string | null>(null);
   const fetcher = useRef(workspaceFetchFor(workspaceId));

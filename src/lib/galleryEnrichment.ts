@@ -1,3 +1,4 @@
+import { settings as visualTagSettings } from '@/lib/visualTags/db';
 import { prisma } from '@/lib/prisma';
 
 function safeJsonParse(raw: unknown): Record<string, unknown> {
@@ -58,6 +59,12 @@ export async function enrichGalleryAsset(assetId: string) {
   const asset = await prisma.galleryAsset.findUnique({ where: { id: assetId } });
   if (!asset) {
     throw new Error('Gallery asset not found');
+  }
+
+  const visual = await visualTagSettings(asset.workspaceId).catch(() => null);
+  if (visual?.enabled && ['image','video'].includes(asset.type)) {
+    const updated=await prisma.galleryAsset.update({where:{id:assetId},data:{enrichmentStatus:'completed'}});
+    return { asset:updated, autoTags:[] };
   }
 
   await prisma.galleryAsset.update({
