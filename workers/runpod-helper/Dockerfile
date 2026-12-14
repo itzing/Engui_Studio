@@ -22,5 +22,5 @@ RUN python3 -m pip install --no-cache-dir -r requirements.txt
 FROM runtime AS final
 COPY weights.lock.json download_models.py ./
 RUN python3 download_models.py && mv .models /models
-COPY secure.py handler.py ./
+COPY secure.py handler.py tag_test.py tag_profiles.json ./
 ENTRYPOINT ["python3", "/opt/engui-helper/handler.py"]

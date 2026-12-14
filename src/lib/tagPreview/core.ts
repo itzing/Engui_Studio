@@ -17,16 +17,8 @@ export function savedPrompt(asset: PreviewAsset): string {
   const source = getSourceImagePromptVersions(snapshot);
   return [main.resolvedPrompt || main.originalPrompt, asset.type === 'video' ? source.resolvedPrompt || source.originalPrompt : ''].filter(Boolean).join('\n\n');
 }
-export function tagChunks(tags: TagDefinition[]): TagDefinition[][] {
-  if (tags.length > 100) throw new PreviewError('INPUT_TOO_LARGE');
-  const chunks: TagDefinition[][] = []; let chunk: TagDefinition[] = []; let size = 0;
-  for (const tag of tags) {
-    const length = tag.name.length + tag.description.length + 100;
-    if (chunk.length && (size + length > 2300 || chunk.length >= 8)) { chunks.push(chunk); chunk = []; size = 0; }
-    chunk.push(tag); size += length;
-  }
-  if (chunk.length) chunks.push(chunk);
-  return chunks;
+export function validateTagCount(tags: TagDefinition[]): void {
+  if (!tags.length || tags.length > 100) throw new PreviewError('INPUT_TOO_LARGE');
 }
 export function parseDecisions(raw: string, count: number): Verdict[] {
   try {

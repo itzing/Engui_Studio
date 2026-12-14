@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { TAG_MODELS } from '@/lib/tagPreview/models';
 import type { PrismaClient } from '@prisma/client';
 const mocks = vi.hoisted(() => ({ config: vi.fn(), prepare: vi.fn(), load: vi.fn(), recognize: vi.fn(), image: vi.fn() }));
-vi.mock('@/lib/tagPreview/provider', () => ({ visionConfig: mocks.config, prepareVision: mocks.prepare, loadVisionModel: mocks.load, recognizeTags: mocks.recognize }));
+vi.mock('@/lib/tagPreview/provider', () => ({ visionConfig: mocks.config, prepareVision: mocks.prepare, loadVisionModel: mocks.load, recognizeTagTest: mocks.recognize }));
 vi.mock('@/lib/tagPreview/media', () => ({ previewImage: mocks.image }));
 let db: PrismaClient, dir: string;
 let routes: typeof import('@/app/api/mobile/tag-previews/[assetId]/route');
@@ -37,7 +37,7 @@ beforeEach(async () => {
  for (const [id, source, enabled] of [['blue', 'visual', true], ['round', 'both', true], ['motion', 'prompt', true], ['disabled', 'visual', false]] as const) await db.tagDefinition.create({ data: { id, workspaceId: wa, name: id, normalizedName: id, source, enabled } });
  mocks.config.mockReset().mockResolvedValue({ baseUrl: 'http://127.0.0.1:8013', model: 'synthetic-vision', apiKey: '' });
  mocks.prepare.mockReset().mockResolvedValue(undefined); mocks.load.mockReset().mockResolvedValue(undefined); mocks.image.mockReset().mockResolvedValue('data:image/png;base64,synthetic');
- mocks.recognize.mockReset().mockImplementation(async (_config, tags) => new Map(tags.map((t: { id: string }) => [t.id, 'yes'])));
+ mocks.recognize.mockReset().mockImplementation(async (_config, tags, evidence) => ({visual:new Map(tags.filter((t:any)=>t.source!=='prompt'&&evidence.image).map((t:any)=>[t.id,'yes'])),prompt:new Map(tags.filter((t:any)=>t.source!=='visual'&&evidence.prompt).map((t:any)=>[t.id,'yes']))}));
 });
 afterAll(async () => { await settle(); await db?.$disconnect(); await (globalThis as any).enguiAuditPrisma?.$disconnect(); if (previousUrl === undefined) delete process.env.ENGUI_DATABASE_URL; else process.env.ENGUI_DATABASE_URL = previousUrl; if (dir) rmSync(dir, { recursive: true, force: true }); });
 describe('manual mobile tag preview with synthetic data', () => {
@@ -53,8 +53,8 @@ describe('manual mobile tag preview with synthetic data', () => {
  });
  it('uses only video cover; evaluates saved video and source image prompts separately from vision', async () => {
    await start('video-a'); await settle(); expect(mocks.image).toHaveBeenCalledWith('/uploads/cover.png');
-   expect(mocks.recognize.mock.calls[0][2]).toEqual({ image: 'data:image/png;base64,synthetic' });
-   expect(mocks.recognize.mock.calls[1][2]).toEqual({ prompt: 'Circle rotates\n\nSource blue circle' });
+   expect(mocks.recognize).toHaveBeenCalledTimes(1);
+   expect(mocks.recognize.mock.calls[0][2]).toEqual({ image: 'data:image/png;base64,synthetic', prompt: 'Circle rotates\n\nSource blue circle' });
    expect((await get('video-a')).result.mediaKind).toBe('video');
  });
  it('requires active workspace and hides foreign assets and previews', async () => {
@@ -62,7 +62,7 @@ describe('manual mobile tag preview with synthetic data', () => {
    expect((await start('asset-b')).status).toBe(404);
    await start(); await settle(); expect((await call('GET','asset-a',undefined,wb)).status).toBe(404);
    const id=(await get()).id; expect((await call('DELETE','asset-a',{id},wb)).status).toBe(404);
-   expect(mocks.recognize).toHaveBeenCalledTimes(2);
+   expect(mocks.recognize).toHaveBeenCalledTimes(1);
  });
  it('rejects empty dictionary, trashed assets and malformed request without starting', async () => {
    expect((await call('POST','asset-a',{requestKey:'invalid'})).status).toBe(400);
@@ -81,7 +81,7 @@ describe('manual mobile tag preview with synthetic data', () => {
  });
  it('deduplicates retries, retains one preview, and detects dictionary/source changes',async()=>{
    const key=randomUUID();await start('asset-a',key);await settle();const first=await get();
-   await start('asset-a',key);await settle();expect(mocks.recognize).toHaveBeenCalledTimes(2);expect((await get()).id).toBe(first.id);
+   await start('asset-a',key);await settle();expect(mocks.recognize).toHaveBeenCalledTimes(1);expect((await get()).id).toBe(first.id);
    await db.tagDefinition.update({where:{id:'blue'},data:{revision:2}});expect((await get()).stale).toBe(true);
    await start();await settle();expect((await get()).stale).toBe(false);expect(await db.tagModelPreview.count()).toBe(1);
    await db.galleryAsset.update({where:{id:'asset-a'},data:{generationSnapshot:'{}'}});expect((await get()).stale).toBe(true);
@@ -90,7 +90,7 @@ describe('manual mobile tag preview with synthetic data', () => {
    const prompt='A blue circle. '.repeat(600).slice(0,length);
    await db.galleryAsset.update({where:{id:'asset-a'},data:{generationSnapshot:JSON.stringify({prompt})}});
    expect((await start()).status).toBe(202);await settle();
-   expect(mocks.recognize.mock.calls[1][2]).toEqual({prompt});
+   expect(mocks.recognize.mock.calls[0][2]).toMatchObject({prompt});
    expect((await get()).status).toBe('completed');
  });
  it('bounds long inputs before model calls',async()=>{
@@ -103,7 +103,7 @@ describe('manual mobile tag preview with synthetic data', () => {
    const sourcePrompt='A green square. '.repeat(300).slice(0,3998);
    await db.galleryAsset.update({where:{id:'video-a'},data:{generationSnapshot:JSON.stringify({videoPrompt,sourceImageGenerationSnapshot:{prompt:sourcePrompt}})}});
    expect((await start('video-a')).status).toBe(202);await settle();
-   expect(mocks.recognize.mock.calls[1][2]).toEqual({prompt:videoPrompt+'\n\n'+sourcePrompt});
+   expect(mocks.recognize.mock.calls[0][2]).toMatchObject({prompt:videoPrompt+'\n\n'+sourcePrompt});
    await db.galleryAsset.update({where:{id:'video-a'},data:{generationSnapshot:JSON.stringify({videoPrompt,sourceImageGenerationSnapshot:{prompt:sourcePrompt+'x'}})}});
    mocks.prepare.mockClear();
    expect((await (await start('video-a')).json()).code).toBe('INPUT_TOO_LARGE');expect(mocks.prepare).not.toHaveBeenCalled();
@@ -135,12 +135,12 @@ describe('manual mobile tag preview with synthetic data', () => {
  });
  it('runs four allowed models sequentially and preserves separate results without writing gallery tags',async()=>{
    const ids=['qwen3-vl-8b-caption','gemma4-e2b-qat','qwen35-4b-heretic','joycaption-beta-one-8b'];
-   let active=0,peak=0; mocks.recognize.mockImplementation(async (_config,tags)=>{active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,2));active--;return new Map(tags.map((t:{id:string})=>[t.id,'yes']));});
+   let active=0,peak=0; mocks.recognize.mockImplementation(async (_config,tags)=>{active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,2));active--;return {visual:new Map(tags.map((t:{id:string})=>[t.id,'yes'])),prompt:new Map(tags.map((t:{id:string})=>[t.id,'yes']))};});
    const before=await db.galleryAsset.findUnique({where:{id:'asset-a'}});
    const key=randomUUID();const response=await call('POST','asset-a',{requestKey:key,modelIds:ids});expect(response.status).toBe(202);
    const started=await response.json();expect(started.previews).toHaveLength(4);expect(new Set(started.previews.map((p:any)=>p.comparisonId)).size).toBe(1);
    await settle();const data=await (await call('GET')).json();expect(data.previews.every((p:any)=>p.status==='completed')).toBe(true);
-   expect(new Set(data.previews.map((p:any)=>p.inputFingerprint)).size).toBe(1);expect(peak).toBe(1);expect(mocks.recognize).toHaveBeenCalledTimes(8);expect(mocks.load).toHaveBeenCalledTimes(4);
+   expect(new Set(data.previews.map((p:any)=>p.inputFingerprint)).size).toBe(1);expect(peak).toBe(1);expect(mocks.recognize).toHaveBeenCalledTimes(4);expect(mocks.load).toHaveBeenCalledTimes(4);
    expect(await db.galleryAsset.findUnique({where:{id:'asset-a'}})).toEqual(before);
    await call('POST','asset-a',{requestKey:key,modelIds:ids});await settle();expect(mocks.load).toHaveBeenCalledTimes(4);
    const other=data.previews.find((p:any)=>p.modelKey==='gemma4-e2b-qat');
@@ -150,7 +150,7 @@ describe('manual mobile tag preview with synthetic data', () => {
    mocks.config.mockResolvedValue({provider:'runpod',baseUrl:'',model:'synthetic-cloud',apiKey:''});
    const before=await db.galleryAsset.findUnique({where:{id:'asset-a'}});
    expect((await call('POST','asset-a',{requestKey:randomUUID(),modelIds:['qwen3-vl-32b-runpod']})).status).toBe(202);await settle();
-   expect(mocks.prepare).not.toHaveBeenCalled();expect(mocks.load).not.toHaveBeenCalled();expect(mocks.recognize).toHaveBeenCalledTimes(2);
+   expect(mocks.prepare).not.toHaveBeenCalled();expect(mocks.load).not.toHaveBeenCalled();expect(mocks.recognize).toHaveBeenCalledTimes(1);
    expect(mocks.recognize.mock.calls[0][0].context.requestKey).toBeTruthy();
    expect(await db.galleryAsset.findUnique({where:{id:'asset-a'}})).toEqual(before);
    expect((await (await call('GET')).json()).previews[0].status).toBe('completed');

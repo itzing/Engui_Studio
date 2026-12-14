@@ -20,6 +20,19 @@ async function main(){
    if(Object.values(env).some(v=>!v)||Buffer.from(env.FIELD_ENC_KEY_B64,'base64').length!==32)throw new Error('MISSING_SECURE_TRANSPORT_SETTINGS');
    endpoint=await request('/serverless',{name:NAME,type:'QUEUE',image,disk:50,ports:[],env,gpu:{pools:['AMPERE_80'],count:1,minCudaVersion:'12.8'},workers:{min:0,max:1,idleTimeout:5,initTimeout:3600},scaling:{type:'QUEUE_DELAY',queueDelay:4},timeout:900000,flashboot:'OFF'});
   }
+ }else if(command==='update'){
+  const image=process.argv[3];if(!/^itzing\/engui-qwen3-helper@sha256:[a-f0-9]{64}$/.test(image||''))throw new Error('IMMUTABLE_IMAGE_REQUIRED');
+  if(!endpoint)throw new Error('ENDPOINT_NOT_FOUND');
+  const active=await db.helperRun.count({where:{endpointId:endpoint.id,status:{notIn:['completed','failed','cancelled']}}});
+  const previews=await db.tagModelPreview.count({where:{status:{in:['queued','running']}}});
+  if(active||previews)throw new Error('ACTIVE_HELPER_WORK');
+  const response=await fetch('https://api.runpod.ai/v2/'+endpoint.id+'/health',{headers:{Authorization:'Bearer '+key},signal:AbortSignal.timeout(30000)});
+  if(!response.ok){await response.body?.cancel();throw new Error('HEALTH_UNAVAILABLE');}
+  const health=await response.json();if((health.jobs?.inProgress||0)||(health.jobs?.inQueue||0)||(health.workers?.running||0))throw new Error('ACTIVE_PROVIDER_WORK');
+  const previousImage=endpoint.image;
+  if(endpoint.image!==image)endpoint=await request('/serverless/'+endpoint.id,{image},'PATCH');
+  if(endpoint.image!==image)throw new Error('IMAGE_UPDATE_UNCONFIRMED');
+  if(process.env.HELPER_PREVIOUS_IMAGE_PATH)writeFileSync(process.env.HELPER_PREVIOUS_IMAGE_PATH,JSON.stringify({id:endpoint.id,image:previousImage},null,2),{mode:0o600});
  }else if(command==='configure'){
   if(!endpoint)throw new Error('ENDPOINT_NOT_FOUND');
   const identity={userId:'user-with-settings',serviceName:'runpod',configKey:'endpoints.qwen3-vl-helper'};

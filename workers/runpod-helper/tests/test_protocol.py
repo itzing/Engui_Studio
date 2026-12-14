@@ -44,4 +44,18 @@ class Protocol(unittest.TestCase):
   out=handle({'input':{'prompt_secure':self.envelope(self.chat),'media_inputs':[{'role':'source_image','kind':'image','mime':'image/png','storage_path':'/runpod-volume/secure-jobs/synthetic-job__synthetic-attempt__input__source_image.bin','envelope':env}]}},Store,completion)
   self.assertEqual(self.unwrap(out)['status'],'completed')
 
+ def test_one_encrypted_job_executes_all_tag_passes_and_returns_one_result(self):
+  from test_tag_test import Fake,job
+  data=job(17,'prompt');data.pop('image');client=Fake(6)
+  out=handle({'input':{'prompt_secure':self.envelope(data)}},tag_client_factory=lambda:client)
+  decoded=self.unwrap(out);self.assertEqual(decoded['status'],'completed')
+  result=json.loads(decoded['completion']['choices'][0]['message']['content'])
+  self.assertEqual(result['metrics']['promptPasses'],3);self.assertEqual(len(result['decisions']),17)
+  self.assertEqual(set(out),{'transport_result_secure'});self.assertNotIn('Shape',json.dumps(out))
+ def test_adaptive_tag_failure_is_encrypted_and_not_a_partial_result(self):
+  from test_tag_test import Fake,job
+  data=job(2,'prompt');data.pop('image');client=Fake(0)
+  decoded=self.unwrap(handle({'input':{'prompt_secure':self.envelope(data)}},tag_client_factory=lambda:client))
+  self.assertEqual(decoded,{'status':'failed','error_code':'INPUT_TOO_LARGE'})
+
 if __name__=='__main__':unittest.main()

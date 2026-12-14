@@ -1,6 +1,7 @@
 """Encrypted-only, single-model helper. Never log inputs, outputs or exceptions."""
 import base64,gc,json,os,subprocess,time,urllib.request,urllib.error
 from pathlib import Path
+from tag_test import validate_tag_test,execute_tag_test,LlamaClient,TagError
 from secure import MODEL,InvalidRequest,require,key_from_env,binding_from,decrypt,encrypt,storage_key,S3Store,MAX_IMAGE
 
 ALIAS="qwen3-vl-32b-abliterated-q8"
@@ -60,7 +61,7 @@ def local_completion(chat):
     return {'choices':[{'finish_reason':'stop','message':{'role':'assistant','content':content}}]}
 
 
-def handle(job,store_factory=S3Store,completion=local_completion):
+def handle(job,store_factory=S3Store,completion=local_completion,tag_client_factory=None):
     master=None; binding=None
     try:
         value=job.get('input')
@@ -70,7 +71,8 @@ def handle(job,store_factory=S3Store,completion=local_completion):
         require(len(envelope.get('ciphertext',''))<=MAX_JSON*2,"Request limit")
         raw=decrypt(master,envelope,binding)
         require(len(raw)<=MAX_JSON,"Request limit")
-        chat=json.loads(raw);images=validate_chat(chat)
+        chat=json.loads(raw);tag_test=isinstance(chat,dict) and chat.get('operation')=='tag_test_v2'
+        images=validate_tag_test(chat) if tag_test else validate_chat(chat)
         media=value.get('media_inputs',[])
         require(isinstance(media,list) and len(media)==images,"Encrypted image mismatch")
         if images:
@@ -82,17 +84,21 @@ def handle(job,store_factory=S3Store,completion=local_completion):
             decoded=decrypt(master,item['envelope'],{**binding,'role':'source_image','kind':'image'},ciphertext)
             require(0<len(decoded)<=MAX_IMAGE,"Image limit")
             image='data:'+item['mime']+';base64,'+base64.b64encode(decoded).decode()
-            for msg in chat['messages']:
+            if tag_test:chat['image']=image
+            for msg in ([] if tag_test else chat['messages']):
                 if isinstance(msg['content'],list):
                     for part in msg['content']:
                         if part['type']=='image_url':part['image_url']['url']=image
         started=time.monotonic()
-        result=completion(chat)
+        if tag_test:
+            client=tag_client_factory() if tag_client_factory else LlamaClient('qwen3-vl-32b-runpod',SERVER)
+            result={'choices':[{'finish_reason':'stop','message':{'role':'assistant','content':json.dumps(execute_tag_test(chat,client),separators=(',',':'))}}]}
+        else:result=completion(chat)
         response={'status':'completed','completion':result,'inference_ms':round((time.monotonic()-started)*1000)}
-    except Exception:
+    except Exception as error:
         # Never pass exception messages, request fields, model output or stack traces to RunPod.
         if master is None or binding is None:return {'error_code':'INVALID_SECURE_REQUEST'}
-        response={'status':'failed','error_code':'HELPER_FAILED'}
+        response={'status':'failed','error_code':error.code if isinstance(error,TagError) else 'HELPER_FAILED'}
     envelope,_=encrypt(master,{**binding,'direction':'endpoint_to_engui'},json.dumps(response,ensure_ascii=False).encode(),structured=True)
     gc.collect()
     return {'transport_result_secure':envelope}

@@ -1,0 +1,4 @@
+# Reuse the verified immutable runtime and baked weights; update code only.
+FROM itzing/engui-qwen3-helper@sha256:a14ba6e7a6d3f18d668a488dbd29d26bad772d05fe9b8a5fb6db286927bc3f7a
+WORKDIR /opt/engui-helper
+COPY secure.py handler.py tag_test.py tag_profiles.json ./

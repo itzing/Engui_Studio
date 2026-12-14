@@ -5,9 +5,9 @@ import { prisma } from '@/lib/prisma';
 import { requireWorkspaceId, workspaceContext, getWorkspaceContext } from '@/lib/workspaces/context';
 import { withWorkspaceActivity } from '@/lib/workspaces/activity';
 import type { TagDefinition } from '@/lib/tagDictionary/types';
-import { assetFingerprint, vocabularyFingerprint, savedPrompt, tagChunks, fingerprint, PreviewError, safeCode, type PreviewAsset } from './core';
+import { assetFingerprint, vocabularyFingerprint, savedPrompt, validateTagCount, fingerprint, PreviewError, safeCode, type PreviewAsset } from './core';
 import { previewImage } from './media';
-import { visionConfig, prepareVision, loadVisionModel, recognizeTags, type VisionConfig } from './provider';
+import { visionConfig, prepareVision, loadVisionModel, recognizeTagTest, type VisionConfig } from './provider';
 import { TAG_PREVIEW_RULE, type PreviewResult, type TagPreviewView, type TagPreviewCollection } from './types';
 import { DEFAULT_TAG_MODEL, TAG_MODELS, tagModel, publicTagModels } from './models';
 const MAX_RUN_MS = 15 * 60_000;
@@ -81,8 +81,9 @@ async function execute(rows: TagPreview[], asset: PreviewAsset, tags: TagDefinit
             const loadStart = Date.now(); await prepareVision(signal); await loadVisionModel(config, signal); loadMs = Date.now() - loadStart;
           }
           signal.throwIfAborted();
-          const visual = image ? await recognizeTags(config, visualTags, { image }, signal) : new Map();
-          const text = prompt && promptTags.length ? await recognizeTags(config, promptTags, { prompt }, signal) : new Map();
+          const { visual, prompt: text } = (image || (prompt && promptTags.length))
+            ? await recognizeTagTest(config, tags, { ...(image ? {image} : {}), ...(prompt && promptTags.length ? {prompt} : {}) }, signal)
+            : {visual: new Map(), prompt: new Map()};
           signal.throwIfAborted();
           const result: PreviewResult = { mediaKind: asset.type as 'image' | 'video', promptAvailable: !!prompt,
             tags: tags.map(tag => ({ id: tag.id, name: tag.name, revision: tag.revision, visual: visual.get(tag.id) || 'not_checked', prompt: text.get(tag.id) || 'not_checked' })) };
@@ -111,7 +112,7 @@ export async function startTagPreview(assetId: string, requestKey: string, model
     return collection(existing, asset, tags);
   }
   if (!tags.length) throw new PreviewError('EMPTY_DICTIONARY');
-  tagChunks(tags);
+  validateTagCount(tags);
   if (tags.some(tag => tag.source !== 'visual') && savedPrompt(asset).length > 8000) throw new PreviewError('INPUT_TOO_LARGE');
   if (runtime.reserved || existing.some(row => pendingStatuses.includes(row.status))) throw new PreviewError('BUSY', 409);
   runtime.reserved = true;

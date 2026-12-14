@@ -25,8 +25,8 @@ beforeEach(async()=>{
   if(url.endsWith('/run')){
    runs++;wire.push(String(init?.body));if(mode==='unknown')throw new Error('PRIVATE_PROVIDER_EXCEPTION');
    const request=JSON.parse(String(init?.body));const binding=request.input.prompt_secure.binding;const decoded=crypto.decryptStructuredEnvelope<any>(key,request.input.prompt_secure,binding);
-   expect(decoded.messages.length).toBeGreaterThan(0);
-   if(request.input.media_inputs.length){const media=request.input.media_inputs[0];const bytes=mock.store.get(crypto.storagePathToS3Key(media.storage_path))!;expect(bytes.toString()).not.toContain('SYNTHETIC_IMAGE');expect(crypto.decryptMediaCiphertext(key,media.envelope,media.envelope.binding,bytes).toString()).toBe('SYNTHETIC_IMAGE');expect(decoded.messages[0].content[1].image_url.url).toBe('engui://source_image');}
+   if(decoded.operation==='tag_test_v2')expect(decoded.tags.length).toBeGreaterThan(8);else expect(decoded.messages.length).toBeGreaterThan(0);
+   if(request.input.media_inputs.length){const media=request.input.media_inputs[0];const bytes=mock.store.get(crypto.storagePathToS3Key(media.storage_path))!;expect(bytes.toString()).not.toContain('SYNTHETIC_IMAGE');expect(crypto.decryptMediaCiphertext(key,media.envelope,media.envelope.binding,bytes).toString()).toBe('SYNTHETIC_IMAGE');expect(decoded.operation==='tag_test_v2'?decoded.image:decoded.messages[0].content[1].image_url.url).toBe('engui://source_image');}
    const envelope=crypto.createStructuredEnvelope(key,{...binding,direction:'endpoint_to_engui',...(mode==='tamper'?{attempt_id:'other'}:{})},{status:'completed',completion:{choices:[{finish_reason:'stop',message:{content:'SYNTHETIC_RESULT'}}]}});
    outputs.set('remote-'+runs,{transport_result_secure:envelope});return Response.json({id:'remote-'+runs,status:'IN_QUEUE'});
   }
@@ -82,5 +82,22 @@ describe('protected RunPod helper lifecycle using artificial data',()=>{
   const values:Record<string,string>={'runpod.apiKey':'synthetic-api-key','runpod.fieldEncKeyB64':key.toString('base64'),'runpod.endpoints.qwen3-vl-helper':'synthetic-endpoint','s3.endpointUrl':'https://synthetic.invalid','s3.bucketName':'test','s3.accessKeyId':'x','s3.secretAccessKey':'y','s3.region':'us-east-1'};
   for(const [name,value] of Object.entries(values)){const [serviceName,...parts]=name.split('.');const configKey=parts.join('.');await db.userSetting.upsert({where:{userId_serviceName_configKey:{userId:'user-with-settings',serviceName,configKey}},create:{userId:'user-with-settings',serviceName,configKey,configValue:value},update:{configValue:value}});}
   const {testHelperConnection}=await import('@/lib/runpodHelper/config');await testHelperConnection();expect(runs).toBe(0);expect(vi.mocked(fetch).mock.calls[0][0]).toContain('/health');});
+
+ it('submits the entire image-and-prompt tag test once with one encrypted media object',async()=>{
+  const job={operation:'tag_test_v2' as const,tags:Array.from({length:20},(_,i)=>({id:'T'+i,label:'Synthetic shape',definition:'SYNTHETIC_PRIVATE_DEFINITION',source:'both' as const})),image:'data:image/png;base64,'+Buffer.from('SYNTHETIC_IMAGE').toString('base64'),prompt:'SYNTHETIC_PRIVATE_PROMPT'};
+  const ctx={requestKey:'single-tag-test'};
+  await inWorkspace(()=>api.remoteChat(job,ctx,'tag-test-v2'));await inWorkspace(()=>api.remoteChat(job,ctx,'tag-test-v2'));await api.reconcileHelperRuns();
+  expect(runs).toBe(1);expect(await db.helperRun.count()).toBe(1);expect(mock.store.size).toBe(0);
+  expect(wire.join()).not.toContain('SYNTHETIC_PRIVATE_DEFINITION');expect(wire.join()).not.toContain('SYNTHETIC_PRIVATE_PROMPT');
+ });
+ it('interoperates with the actual adaptive worker through one encrypted envelope',()=>{
+  const binding={job_id:'synthetic-adaptive',attempt_id:'attempt-one',model_id:'qwen3-vl-helper',direction:'engui_to_endpoint' as const};
+  const job={operation:'tag_test_v2',tags:Array.from({length:17},(_,i)=>({id:'T'+i,label:'Shape',definition:'A geometric shape.',source:'prompt'})),prompt:'A blue circle.'};
+  const envelope=crypto.createStructuredEnvelope(key,binding,job);
+  const python="import sys,json;sys.path[:0]=['workers/runpod-helper','workers/runpod-helper/tests'];from handler import handle;from test_tag_test import Fake;print(json.dumps(handle(json.load(sys.stdin),tag_client_factory=lambda:Fake(6))))";
+  const wire=JSON.parse(execFileSync('python3',['-c',python],{input:JSON.stringify({input:{prompt_secure:envelope,media_inputs:[]}}),env:{...process.env,FIELD_ENC_KEY_B64:key.toString('base64')},encoding:'utf8'}));
+  const result=crypto.decryptStructuredEnvelope<any>(key,wire.transport_result_secure,{...binding,direction:'endpoint_to_engui'});
+  expect(result.status).toBe('completed');const decisions=JSON.parse(result.completion.choices[0].message.content);expect(decisions.metrics.promptPasses).toBe(3);expect(Object.keys(decisions.decisions)).toHaveLength(17);
+ });
 
 });

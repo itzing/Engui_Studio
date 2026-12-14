@@ -6,6 +6,7 @@ import { requireWorkspaceId } from '@/lib/workspaces/context';
 import { buildInputStoragePath, storagePathToS3Key, createMediaEnvelope, createStructuredEnvelope, decryptStructuredEnvelope, type StructuredBinding, type StructuredEnvelope, type MediaInputDescriptor } from '@/lib/secureTransport';
 import { HELPER_MODEL, HelperError, helperConfig, providerRequest, type HelperConfig } from './config';
 export type ChatBody = { messages: Array<{ role: string; content: string | Array<{ type: string; text?: string; image_url?: { url: string } }> }>; temperature?: number; max_tokens?: number; response_format?: unknown };
+export type TagTestBody = { operation: 'tag_test_v2'; tags: Array<{id: string; label: string; definition: string; source: 'visual' | 'prompt' | 'both'}>; image?: string; prompt?: string };
 export type Completion = { choices: Array<{ finish_reason: string; message: { content: string } }> };
 export type HelperContext = { requestKey: string; signal?: AbortSignal };
 const TERMINAL = ['completed','failed','cancelled'];
@@ -22,8 +23,8 @@ export function helperContext(request: Request): HelperContext {
 function result(config: HelperConfig, row: HelperRun, envelope: StructuredEnvelope): Completion {
   try {
     if (envelope?.v !== 1) throw new Error();
-    const value = decryptStructuredEnvelope<{ status: string; completion?: Completion }>(config.masterKey,envelope,binding(row,'endpoint_to_engui'));
-    if (value.status !== 'completed') throw new HelperError('MODEL_FAILED',502);
+    const value = decryptStructuredEnvelope<{ status: string; completion?: Completion; error_code?: string }>(config.masterKey,envelope,binding(row,'endpoint_to_engui'));
+    if (value.status !== 'completed') throw new HelperError(['INPUT_TOO_LARGE','INVALID_OUTPUT','TIMEOUT','MODEL_UNAVAILABLE','MEDIA_UNAVAILABLE'].includes(value.error_code || '') ? value.error_code! : 'MODEL_FAILED',502);
     const c = value.completion?.choices?.[0];
     if (!c || typeof c.message?.content !== 'string' || !c.message.content.length || c.message.content.length > 128000 || c.finish_reason !== 'stop') throw new Error();
     return { choices: [{ finish_reason: 'stop', message: { content: c.message.content } }] };
@@ -100,7 +101,7 @@ export async function drainWorkspaceHelpers(workspaceId: string) {
   if (count) return false;
   await prisma.helperRun.deleteMany({where:{workspaceId}});return true;
 }
-export async function remoteChat(body: ChatBody, context: HelperContext, step: string): Promise<Completion> {
+export async function remoteChat(body: ChatBody | TagTestBody, context: HelperContext, step: string): Promise<Completion> {
   const workspaceId=requireWorkspaceId();
   if (!await prisma.workspace.findFirst({ where:{id:workspaceId,lifecycle:'active'},select:{id:true} })) throw new HelperError('WORKSPACE_UNAVAILABLE',409);
   context.signal?.throwIfAborted();
@@ -123,7 +124,10 @@ export async function remoteChat(body: ChatBody, context: HelperContext, step: s
       let dispatched=false;
       try {
         const chat=structuredClone(body),media:MediaInputDescriptor[]=[];
-        for (const message of chat.messages) if (Array.isArray(message.content)) for (const part of message.content) if (part.type==='image_url') {
+        const imageParts: Array<{image_url?: {url: string}}> = 'operation' in chat
+          ? (chat.image ? [{image_url: {url: chat.image}}] : [])
+          : chat.messages.flatMap(message => Array.isArray(message.content) ? message.content.filter(part => part.type === 'image_url') : []);
+        for (const part of imageParts) {
           if (media.length) throw new HelperError('IMAGE_LIMIT',400);
           const match=/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(part.image_url?.url || '');
           if (!match) throw new HelperError('INVALID_IMAGE',400);
@@ -136,6 +140,7 @@ export async function remoteChat(body: ChatBody, context: HelperContext, step: s
           media.push({role:'source_image',kind:'image',mime:match[1],storage_path:path,envelope:encrypted.envelope});
           part.image_url={url:'engui://source_image'};
         }
+        if ('operation' in chat && imageParts.length) chat.image = 'engui://source_image';
         if(JSON.stringify(chat).length>2*1024*1024)throw new HelperError('INPUT_TOO_LARGE',400);
         context.signal?.throwIfAborted();
         const claim=await prisma.helperRun.updateMany({where:{id,status:'preparing',cancelledAt:null},data:{status:'submitting'}});
