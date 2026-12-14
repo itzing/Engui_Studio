@@ -6866,5 +6866,162 @@
         ]
       }
     ]
+  },
+  "AskModelRun": {
+    "table": "ask_model_runs",
+    "owned": true,
+    "parent": null,
+    "operational": false,
+    "fields": [
+      {
+        "name": "id",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspaceId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "targetKey",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "assetId",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "jobId",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "outputId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "requestKey",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "requestHash",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "sourceHash",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "instanceId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "modelKey",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "question",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "answer",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "status",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "errorCode",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "durationMs",
+        "type": "Int",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "createdAt",
+        "type": "DateTime",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "updatedAt",
+        "type": "DateTime",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspace",
+        "type": "Workspace",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "asset",
+        "type": "GalleryAsset",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "job",
+        "type": "Job",
+        "list": false,
+        "optional": true
+      }
+    ],
+    "relations": [
+      {
+        "field": "workspace",
+        "model": "Workspace",
+        "fields": [
+          "workspaceId"
+        ]
+      },
+      {
+        "field": "asset",
+        "model": "GalleryAsset",
+        "fields": [
+          "assetId"
+        ]
+      },
+      {
+        "field": "job",
+        "model": "Job",
+        "fields": [
+          "jobId"
+        ]
+      }
+    ]
   }
 }

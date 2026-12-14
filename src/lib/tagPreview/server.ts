@@ -1,3 +1,4 @@
+import { reserveVisionTask, releaseVisionTask } from '@/lib/visionTaskLock';
 import { cancelHelperGroup } from '@/lib/runpodHelper/client';
 import { randomUUID } from 'node:crypto';
 import type { TagModelPreview as TagPreview } from '@prisma/client';
@@ -98,7 +99,7 @@ async function execute(rows: TagPreview[], asset: PreviewAsset, tags: TagDefinit
     });
   } finally {
     await prisma.tagModelPreview.updateMany({ where: { comparisonId: rows[0].comparisonId, status: { in: pendingStatuses } }, data: batchController.signal.aborted ? { status: 'cancelled', errorCode: null } : { status: 'failed', errorCode: 'UNAVAILABLE' } }).catch(() => undefined);
-    runtime.active = undefined; runtime.reserved = false;
+    releaseVisionTask('tag-preview'); runtime.active = undefined; runtime.reserved = false;
   }
 }
 export async function startTagPreview(assetId: string, requestKey: string, modelIds: string[] = [DEFAULT_TAG_MODEL]) {
@@ -115,6 +116,7 @@ export async function startTagPreview(assetId: string, requestKey: string, model
   validateTagCount(tags);
   if (tags.some(tag => tag.source !== 'visual') && savedPrompt(asset).length > 8000) throw new PreviewError('INPUT_TOO_LARGE');
   if (runtime.reserved || existing.some(row => pendingStatuses.includes(row.status))) throw new PreviewError('BUSY', 409);
+  if (!reserveVisionTask('tag-preview')) throw new PreviewError('BUSY', 409);
   runtime.reserved = true;
   try {
     const configs = new Map<string, VisionConfig>();
@@ -130,9 +132,9 @@ export async function startTagPreview(assetId: string, requestKey: string, model
     const controller = new AbortController(); runtime.active = { comparisonId, controller };
     const context = { ...getWorkspaceContext()!, failure: undefined };
     runtime.task = new Promise<void>(resolve => setTimeout(resolve, 0)).then(() => workspaceContext.run(context, () => execute(rows, asset, tags, configs, controller)));
-    void runtime.task.catch(() => { runtime.active = undefined; runtime.reserved = false; });
+    void runtime.task.catch(() => { releaseVisionTask('tag-preview'); runtime.active = undefined; runtime.reserved = false; });
     return collection([...existing.filter(row => !modelIds.includes(row.modelKey)), ...rows], asset, tags);
-  } catch (error) { runtime.reserved = false; throw error; }
+  } catch (error) { releaseVisionTask('tag-preview'); runtime.reserved = false; throw error; }
 }
 export async function cancelTagPreview(assetId: string, id: string) {
   const workspaceId = requireWorkspaceId();

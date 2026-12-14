@@ -11,6 +11,7 @@ datasource db {
 }
 
 model Job {
+  askModelRuns AskModelRun[]
   id                        String    @id @default(uuid())
   userId                    String
   workspaceId               String // 워크스페이스 ID (선택적)
@@ -123,6 +124,7 @@ model UsageStats {
 }
 
 model Workspace {
+  askModelRuns AskModelRun[]
   helperRuns HelperRun[]
   id          String   @id @default(uuid())
   userId      String
@@ -205,6 +207,7 @@ model PromptWildcard {
 }
 
 model GalleryAsset {
+  askModelRuns AskModelRun[]
   tagPreviews        TagPreview[]
   tagModelPreviews   TagModelPreview[]
   membershipKey      String?
@@ -1480,4 +1483,33 @@ model HelperRun {
   @@index([status, updatedAt])
   @@index([workspaceId, parentKey])
   @@map("helper_runs")
+}
+
+// Private owner-visible diagnostics, never included in Gallery/Jobs/MCP payloads.
+model AskModelRun {
+  id String @id
+  workspaceId String
+  targetKey String
+  assetId String?
+  jobId String?
+  outputId String
+  requestKey String
+  requestHash String
+  sourceHash String
+  instanceId String
+  modelKey String
+  question String
+  answer String?
+  status String
+  errorCode String?
+  durationMs Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  asset GalleryAsset? @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  job Job? @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  @@unique([workspaceId, requestKey])
+  @@index([workspaceId, targetKey, createdAt])
+  @@index([status, instanceId])
+  @@map("ask_model_runs")
 }

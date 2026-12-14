@@ -11,6 +11,7 @@ import { Check, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, Heart, 
 import MobileHeader from '@/components/mobile/MobileHeader';
 import MobileScreen from '@/components/mobile/MobileScreen';
 import MobileTagPreview from './MobileTagPreview';
+import MobileAskModel from '@/components/mobile/MobileAskModel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -310,6 +311,7 @@ export default function MobileGalleryDetailsScreen({ assetId }: { assetId: strin
               </Card>
 
               {(asset.type === 'image' || asset.type === 'video') && !asset.trashed ? <MobileTagPreview assetId={asset.id} /> : null}
+              {(asset.type === 'image' || asset.type === 'video') && !asset.trashed ? <MobileAskModel kind="gallery" targetId={asset.id} /> : null}
 
               <Card>
                 <CardHeader className="pb-3">
