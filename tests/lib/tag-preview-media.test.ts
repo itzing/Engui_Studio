@@ -5,7 +5,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 const state=vi.hoisted(()=>({foreign:false}));
 vi.mock('@/lib/prisma',()=>({prisma:{workspaceFile:{findFirst:async()=>state.foreign?{id:'foreign'}:null}}}));
-import { previewImage } from '@/lib/tagPreview/media';
+import { previewImage } from '@/lib/visualInput/image';
 import { workspaceContext } from '@/lib/workspaces/context';
 let dir:string;let spy:ReturnType<typeof vi.spyOn>;
 const load=(url:string)=>workspaceContext.run({kind:'workspace',workspaceId:'test-a'},()=>previewImage(url));

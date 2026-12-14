@@ -6,10 +6,8 @@ export async function register() {
 
   const { startHelperSupervisor } = await import('@/lib/runpodHelper/client');
   startHelperSupervisor();
-  const { recoverJoyTagRuns } = await import('@/lib/joytag/server');
-  await recoverJoyTagRuns().catch(() => undefined);
-  const { recoverAskRuns } = await import('@/lib/askModel/server');
-  await recoverAskRuns().catch(() => undefined);
+  const { recoverTaggerRuns } = await import('@/lib/taggers/server');
+  await recoverTaggerRuns().catch(() => undefined);
   const { startRunPodSupervisor } = await import('@/lib/runpodSupervisor');
   startRunPodSupervisor();
   const { startWorkspaceDeletionWorker } = await import('@/lib/workspaces/deletion');

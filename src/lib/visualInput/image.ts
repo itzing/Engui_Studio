@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import { localContentPath } from '@/lib/workspaces/files';
 import { prisma } from '@/lib/prisma';
 import { requireWorkspaceId } from '@/lib/workspaces/context';
-import { PreviewError } from './core';
+
 
 // Input comes only from a workspace-owned Gallery row, never a caller URL.
 export async function previewImage(url: string): Promise<string> {
@@ -33,5 +33,5 @@ export async function previewImage(url: string): Promise<string> {
     if (!['png', 'jpeg', 'webp'].includes(meta.format || '') || (meta.pages || 1) !== 1) throw new Error();
     const resized = await decoder.rotate().resize(768, 768, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer();
     return `data:image/jpeg;base64,${resized.toString('base64')}`;
-  } catch { throw new PreviewError('MEDIA_UNAVAILABLE'); }
+  } catch { throw Object.assign(new Error('MEDIA_UNAVAILABLE'), { code: 'MEDIA_UNAVAILABLE' }); }
 }

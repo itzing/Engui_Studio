@@ -1,3 +1,5 @@
+> Retired by ENGUI-647 (owner15556, 2026-12-14). This is historical documentation; the dedicated Mobile panel, API and execution code have been removed. Use [standalone taggers](mobile-taggers.md). General Text/Vision Helpers remain available. Historical private records are preserved.
+
 # Mobile Ask model
 
 Owner15521, ENGUI-645. Mobile Gallery Details and completed image/video Job Details only. Jobs with multiple outputs expose a selector; each output has independent saved state. No Gallery save is performed.

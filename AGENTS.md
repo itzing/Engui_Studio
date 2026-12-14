@@ -46,3 +46,5 @@ The owner explicitly accepts a trust-based working boundary. Do not introduce a 
 - Owner15537 (2026-12-14): standalone local JoyTag button in Mobile Gallery/Job Details. Show its own built-in tag scores only, with NO mapping to the workspace dictionary and NO asset tag writes. Do not inspect owner inputs/results. This does not re-enable JoyCaption or authorize Desktop/MCP/bulk changes.
 
 - Owner follow-up to15537: JoyTag must use local GPU for speed, not CPU. Benchmark only synthetic inputs; do not silently fall back to CPU.
+
+- Owner15556 (2026-12-14): replace Mobile VLM Test tags and Ask model with standalone GPU tagger selection/comparison (JoyTag + WD EVA02). No mapping into the workspace dictionary or asset tags. Retire dedicated VLM comparison/question routes and execution code; keep general Text/Vision Helpers and historical private records. Sequential GPU inference, durable per-model results, synthetic-only checks.

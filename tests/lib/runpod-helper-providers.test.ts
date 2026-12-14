@@ -5,7 +5,7 @@ vi.mock('@/lib/prisma',()=>({prisma:{workspaceFile:{findFirst:calls.file},galler
 vi.mock('@/lib/workspaces/context',()=>({requireWorkspaceId:()=> 'synthetic-workspace'}));
 vi.mock('@/lib/runpodHelper/client',()=>({remoteChat:calls.remote}));
 vi.mock('@/lib/runpodHelper/config',async original=>({...await original<Record<string,unknown>>(),testHelperConnection:calls.health}));
-vi.mock('@/lib/tagPreview/media',()=>({previewImage:calls.image}));
+vi.mock('@/lib/visualInput/image',()=>({previewImage:calls.image}));
 import {getPromptHelperProvider} from '@/lib/promptHelper';
 import {getVisionPromptHelperProvider} from '@/lib/visionPromptHelper';
 const completion=(content:string)=>({choices:[{finish_reason:'stop',message:{content}}]});

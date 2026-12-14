@@ -1,3 +1,5 @@
+> Retired by ENGUI-647 (owner15556, 2026-12-14). This is historical documentation; the dedicated Mobile panel, API and execution code have been removed. Use [standalone taggers](mobile-taggers.md). General Text/Vision Helpers remain available. Historical private records are preserved.
+
 # Mobile tag preview — ENGUI-636
 
 ## Scope

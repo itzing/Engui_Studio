@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import { LocalPromptHelperProvider } from '@/lib/promptHelper/localProvider';
 import { LocalVisionPromptHelperProvider } from '@/lib/visionPromptHelper/localProvider';
 import type { VisionPromptHelperRequest } from '@/lib/visionPromptHelper/types';
-import { previewImage } from '@/lib/tagPreview/media';
+import { previewImage } from '@/lib/visualInput/image';
 import { remoteChat, type ChatBody, type HelperContext } from './client';
 import { HELPER_ALIAS, HelperError, testHelperConnection } from './config';
 export function transport(context: HelperContext, prefix: string) {

@@ -10,9 +10,7 @@ import { useRouter } from 'next/navigation';
 import { Check, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, Heart, Loader2, RefreshCw, Sparkles, Trash2, Type } from 'lucide-react';
 import MobileHeader from '@/components/mobile/MobileHeader';
 import MobileScreen from '@/components/mobile/MobileScreen';
-import MobileTagPreview from './MobileTagPreview';
-import MobileAskModel from '@/components/mobile/MobileAskModel';
-import MobileJoyTag from '@/components/mobile/MobileJoyTag';
+import MobileTaggers from '@/components/mobile/MobileTaggers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -311,9 +309,7 @@ export default function MobileGalleryDetailsScreen({ assetId }: { assetId: strin
                 </CardContent>
               </Card>
 
-              {(asset.type === 'image' || asset.type === 'video') && !asset.trashed ? <MobileTagPreview assetId={asset.id} /> : null}
-              {(asset.type === 'image' || asset.type === 'video') && !asset.trashed ? <MobileAskModel kind="gallery" targetId={asset.id} /> : null}
-              {(asset.type === 'image' || asset.type === 'video') && !asset.trashed ? <MobileJoyTag kind="gallery" targetId={asset.id} /> : null}
+              {(asset.type === 'image' || asset.type === 'video') && !asset.trashed ? <MobileTaggers kind="gallery" targetId={asset.id} /> : null}
 
               <Card>
                 <CardHeader className="pb-3">

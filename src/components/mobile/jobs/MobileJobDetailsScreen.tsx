@@ -13,8 +13,7 @@ type GalleryBucket = 'common' | 'draft';
 import { persistCreateReuseDraft } from '@/lib/create/persistCreateReuseDraft';
 import { persistPromptConstructorReuseDraft } from '@/lib/prompt-constructor/persistPromptConstructorReuseDraft';
 import MobileHeader from '@/components/mobile/MobileHeader';
-import MobileAskModel from '@/components/mobile/MobileAskModel';
-import MobileJoyTag from '@/components/mobile/MobileJoyTag';
+import MobileTaggers from '@/components/mobile/MobileTaggers';
 import MobileScreen from '@/components/mobile/MobileScreen';
 import { Button } from '@/components/ui/button';
 import { InlineConfirmDeleteButton } from '@/components/jobs/InlineConfirmDeleteButton';
@@ -516,8 +515,7 @@ export default function MobileJobDetailsScreen({ jobId }: { jobId: string }) {
                 </CardContent>
               </Card>
 
-              {job.status === 'completed' && (job.type === 'image' || job.type === 'video') && job.outputs.length ? <MobileAskModel kind="jobs" targetId={job.id} outputs={job.outputs.filter(output => output.type === 'image' || output.type === 'video')} /> : null}
-              {job.status === 'completed' && (job.type === 'image' || job.type === 'video') && job.outputs.length ? <MobileJoyTag kind="jobs" targetId={job.id} outputs={job.outputs.filter(output => output.type === 'image' || output.type === 'video')} /> : null}
+              {job.status === 'completed' && (job.type === 'image' || job.type === 'video') && job.outputs.length ? <MobileTaggers kind="jobs" targetId={job.id} outputs={job.outputs.filter(output => output.type === 'image' || output.type === 'video')} /> : null}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Button variant="outline" onClick={() => void downloadOutput()} disabled={!selectedOutput?.url}>
                   <Download className="mr-2 h-4 w-4" />Download
