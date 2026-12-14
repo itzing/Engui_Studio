@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { insertTagCompletion, submittedTagQuery, tagCompletion } from '@/lib/mobile/tagSearch';
+import { insertTagCompletion, submittedTagQuery, tagCompletion, tagSuggestionContext, tagSuggestionParams } from '@/lib/mobile/tagSearch';
 import { parseTagFilter } from '@/lib/visualTags/filter';
 
 describe('mobile tag completion', () => {
@@ -30,4 +30,18 @@ describe('mobile tag completion', () => {
     expect(parseTagFilter(submittedTagQuery('blue_square round_shape '))).toEqual({ all: ['blue_square', 'round_shape'], any: [], none: [] });
     expect(submittedTagQuery(' blue_square any:red,green -yellow ')).toBe('blue_square any:red,green -yellow');
   });
+});
+
+it('constrains suggestions by completed terms before and after the token being edited', () => {
+  const input = 'blue_square rou green';
+  const token = tagCompletion(input, 15)!;
+  const params = tagSuggestionParams(token.prefix, tagSuggestionContext(input, token), { bucket: 'draft', type: 'video', favoritesOnly: true, onlyTrashed: false });
+  expect(params.get('suggest')).toBe('rou');
+  expect(parseTagFilter(params.get('q')!).all).toEqual(['blue_square', 'green']);
+  expect(params.get('q')).not.toContain('rou');
+  expect(Object.fromEntries(params)).toMatchObject({ bucket: 'draft', type: 'video', favoritesOnly: 'true', onlyTrashed: 'false' });
+});
+it('does not use the incomplete first token as a required tag', () => {
+  const input = 'blu';
+  expect(tagSuggestionContext(input, tagCompletion(input, input.length)!)).toBe('');
 });

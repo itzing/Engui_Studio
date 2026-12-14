@@ -10,6 +10,7 @@ vi.mock('@/lib/visualInput/media',()=>({prepareVisualInput:mock.image}));
 vi.mock('@/lib/visualTags/resident',()=>({ResidentTagger:class {constructor(){mock.instances++;}run=mock.run;stop=mock.stop;}}));
 let db:PrismaClient,dir:string;
 let srv:typeof import('@/lib/visualTags/server'),worker:typeof import('@/lib/visualTags/worker'),search:typeof import('@/lib/visualTags/search'),feed:typeof import('@/lib/visualTags/feed'),scope:typeof import('@/lib/workspaces/context');
+let suggestions:typeof import('@/lib/visualTags/suggestions');
 const ws='synthetic-index-a',other='synthetic-index-b';
 const within=<T>(fn:()=>T,id=ws)=>scope.withWorkspaceMaintenance(id,fn);
 const q=<T=any>(sql:string,...args:unknown[])=>db.$queryRawUnsafe<T[]>(sql,...args);
@@ -23,7 +24,7 @@ beforeAll(async()=>{
  dir=mkdtempSync(path.join(tmpdir(),'engui-visual-index-test-'));const url='file:'+path.join(dir,'test.db');const schema=path.join(dir,'schema.prisma');writeFileSync(schema,readFileSync('prisma/schema.prisma','utf8').replace('file:./db/database.db',url));
  execFileSync(process.execPath,['node_modules/prisma/build/index.js','db','push','--schema',schema,'--skip-generate'],{stdio:'pipe'});
  execFileSync('python3',['-c',"import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.executescript(open(sys.argv[2]).read()); c.commit()",path.join(dir,'test.db'),'prisma/migrations/20261214_visual_tag_index.sql'],{stdio:'pipe'});
- process.env.ENGUI_DATABASE_URL=url;process.env.ENGUI_ISOLATED_VALIDATION='1';db=(await import('@/lib/prisma')).prisma;scope=await import('@/lib/workspaces/context');srv=await import('@/lib/visualTags/server');worker=await import('@/lib/visualTags/worker');search=await import('@/lib/visualTags/search');feed=await import('@/lib/visualTags/feed');
+ process.env.ENGUI_DATABASE_URL=url;process.env.ENGUI_ISOLATED_VALIDATION='1';db=(await import('@/lib/prisma')).prisma;scope=await import('@/lib/workspaces/context');srv=await import('@/lib/visualTags/server');worker=await import('@/lib/visualTags/worker');search=await import('@/lib/visualTags/search');feed=await import('@/lib/visualTags/feed');suggestions=await import('@/lib/visualTags/suggestions');
  for(const id of [ws,other])await db.workspace.create({data:{id,userId:'user-with-settings',name:id}});
  for(let offset=0;offset<10861;offset+=150){const n=Math.min(150,10861-offset);await ex('INSERT INTO visual_tag_terms(id,name,normalized,category) VALUES '+Array.from({length:n},()=>'(?,?,?,?)').join(','),...Array.from({length:n},(_,i)=>[offset+i,'label_'+(offset+i),'label_'+(offset+i),'general']).flat());}
 },60000);
@@ -108,3 +109,65 @@ it('requires every space-separated search tag rather than matching either one',a
  const either=await within(()=>search.galleryPage(new URLSearchParams('q=any:label_1,label_2')));
  expect(either.pagination.totalCount).toBe(3);
 });
+
+const suggest=(query='',extra:Record<string,string>={},workspace=ws)=>within(()=>suggestions.suggestTags(new URLSearchParams({suggest:'label_',q:query,...extra})),workspace);
+it('suggests only present tags and intersects all completed query terms, not the full dictionary',async()=>{
+ expect(await suggest()).toEqual([]);
+ const gen=await indexed(3);
+ await ex('DELETE FROM visual_asset_tags WHERE (assetId=? AND tagId=?) OR (assetId=? AND tagId=?)','a0',2,'a1',1);
+ for(const [id,tag] of [['a0',3],['a1',4],['a2',5]] as const)await ex('INSERT INTO visual_asset_tags(workspaceId,generationId,assetId,tagId,score) VALUES(?,?,?,?,?)',ws,gen,id,tag,0.9);
+ const names=(x:{name:string}[])=>x.map(t=>t.name);
+ expect(names(await suggest())).toEqual(['label_1','label_2','label_3','label_4','label_5']);
+ expect(names(await suggest('label_1'))).toEqual(['label_2','label_3','label_5']);
+ expect(names(await suggest('label_1 label_2'))).toEqual(['label_5']);
+ expect(await suggest('label_1 label_4')).toEqual([]);
+ expect(names(await suggest('-label_1'))).toEqual(['label_2','label_4']);
+ expect(names(await suggest('any:label_1,label_2'))).toEqual(['label_3','label_4','label_5']);
+ expect(await suggest('',{suggest:'label_999'})).toEqual([]);
+ expect(await suggest('',{suggest:''})).toEqual([]);
+});
+it('scopes suggestions to active completed items and respects current Gallery filters',async()=>{
+ const gen=await indexed(3);
+ await ex('DELETE FROM visual_asset_tags');
+ for(let i=0;i<3;i++)await ex('INSERT INTO visual_asset_tags(workspaceId,generationId,assetId,tagId,score) VALUES(?,?,?,?,?)',ws,gen,'a'+i,i+3,0.9);
+ await ex("UPDATE gallery_assets SET bucket='draft',favorited=1 WHERE id='a0'");
+ await ex("UPDATE gallery_assets SET type='video' WHERE id='a1'");
+ await ex("UPDATE gallery_assets SET trashed=1 WHERE id='a2'");
+ const names=(x:{name:string}[])=>x.map(t=>t.name);
+ expect(names(await suggest())).toEqual(['label_3','label_4']);
+ expect(names(await suggest('',{favoritesOnly:'true'}))).toEqual(['label_3']);
+ expect(names(await suggest('',{bucket:'draft'}))).toEqual(['label_3']);
+ expect(names(await suggest('',{type:'video'}))).toEqual(['label_4']);
+ expect(names(await suggest('',{onlyTrashed:'true'}))).toEqual(['label_5']);
+ await ex("UPDATE visual_tag_items SET status='queued' WHERE assetId='a1'");
+ expect(names(await suggest())).toEqual(['label_3']);
+ expect(await suggest('',{},other)).toEqual([]);
+ await ex('UPDATE visual_tag_settings SET enabled=0 WHERE workspaceId=?',ws);
+ expect(await suggest()).toEqual([]);
+});
+it('never offers tags from another workspace or an unpublished replacement generation',async()=>{
+ await indexed();
+ await asset('foreign',{workspaceId:other});
+ mock.run.mockResolvedValue({values:Array.from({length:10861},(_,i)=>i===33?0.9:0),inferenceMs:1,device:'cuda'});
+ await within(()=>srv.startGeneration(),other);await worker.runIndexTick();await worker.publishReadyGenerations();
+ expect((await suggest()).map(t=>t.name)).toEqual(['label_1','label_2']);
+ expect((await suggest('',{},other)).map(t=>t.name)).toEqual(['label_33']);
+ await start();mock.run.mockResolvedValue({values:Array.from({length:10861},(_,i)=>i===44?0.9:0),inferenceMs:1,device:'cuda'});
+ await worker.runIndexTick();
+ expect((await suggest()).map(t=>t.name)).toEqual(['label_1','label_2']);
+ await worker.publishReadyGenerations();
+ expect((await suggest()).map(t=>t.name)).toEqual(['label_44']);
+});
+it('keeps bounded prefix suggestions fast on a synthetic 1000-item dataset',async()=>{
+ const gen=await indexed();
+ for(let offset=0;offset<1000;offset+=50){
+  const ids=Array.from({length:50},(_,i)=>'perf-'+(offset+i));
+  await ex('INSERT INTO gallery_assets(id,workspaceId,contentHash,type,originalUrl,bucket,trashed,favorited,addedToGalleryAt,updatedAt) VALUES '+ids.map(()=>"(?,?,?,'image','/synthetic.png','common',0,0,0,0)").join(','),...ids.flatMap(id=>[id,ws,id]));
+  await ex("UPDATE visual_tag_items SET status='completed' WHERE generationId=? AND assetId IN ("+ids.map(()=>'?').join(',')+')',gen,...ids);
+  await ex('INSERT INTO visual_asset_tags(workspaceId,generationId,assetId,tagId,score) VALUES '+ids.flatMap(()=>['(?,?,?,?,0.9)','(?,?,?,?,0.9)']).join(','),...ids.flatMap((id,i)=>[ws,gen,id,1,ws,gen,id,30+(offset+i)%40]));
+ }
+ const timings:number[]=[];let result:{name:string}[]=[];
+ for(let i=0;i<6;i++){const started=performance.now();result=await suggest('label_1');timings.push(performance.now()-started);}
+ expect(result).toHaveLength(20);expect(result.some(t=>t.name==='label_1')).toBe(false);expect(Math.max(...timings)).toBeLessThan(1000);
+ console.log('Synthetic contextual suggestions, 1001 items, ms:',JSON.stringify(timings.map(n=>Math.round(n*100)/100)));
+},30000);

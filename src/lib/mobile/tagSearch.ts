@@ -24,3 +24,22 @@ export function insertTagCompletion(text: string, token: TagCompletion, name: st
 // Bare space-separated tags already mean AND in the shared indexed parser.
 // Preserve explicit advanced operators and quoted tags from saved feeds.
 export const submittedTagQuery = (text: string) => text.trim();
+
+export type TagSuggestionOptions = {
+  bucket?: string; type?: string; favoritesOnly?: boolean; onlyTrashed?: boolean;
+  includeLandscape?: boolean; includePortrait?: boolean;
+};
+
+/** All completed tokens constrain suggestions; the edited token is only a prefix. */
+export function tagSuggestionContext(text: string, token: TagCompletion) {
+  return (text.slice(0, token.start) + text.slice(token.end)).trim();
+}
+
+export function tagSuggestionParams(prefix: string, query: string, options: TagSuggestionOptions = {}) {
+  const params = new URLSearchParams({ suggest: prefix, q: query });
+  for (const key of ['bucket', 'type', 'favoritesOnly', 'onlyTrashed', 'includeLandscape', 'includePortrait'] as const) {
+    const value = options[key];
+    if (value !== undefined) params.set(key, String(value));
+  }
+  return params;
+}

@@ -4,14 +4,15 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Loader2, Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { workspaceFetchFor } from '@/lib/workspaces/client';
-import { insertTagCompletion, submittedTagQuery, tagCompletion } from '@/lib/mobile/tagSearch';
+import { insertTagCompletion, submittedTagQuery, tagCompletion, tagSuggestionContext, tagSuggestionParams, type TagSuggestionOptions } from '@/lib/mobile/tagSearch';
 
 type Suggestion = { name: string };
 type Lookup = { key: string; items: Suggestion[]; status: 'loading' | 'ready' | 'error' };
 
-export default function MobileGalleryTagSearch({ workspaceId, value, onSearch }: {
+export default function MobileGalleryTagSearch({ workspaceId, value, onSearch, options = {} }: {
   workspaceId: string | null;
   value: string;
+  options?: TagSuggestionOptions;
   onSearch: (query: string) => void;
 }) {
   const [draft, setDraft] = useState(value);
@@ -24,8 +25,9 @@ export default function MobileGalleryTagSearch({ workspaceId, value, onSearch }:
   const listId = useId();
   const fetcher = useMemo(() => workspaceFetchFor(workspaceId || ''), [workspaceId]);
   const token = tagCompletion(draft, caret);
-  const requestKey = JSON.stringify([workspaceId, draft, caret]);
   const prefix = token?.prefix || '';
+  const suggestionQuery = tagSuggestionParams(prefix, token ? tagSuggestionContext(draft, token) : '', options).toString();
+  const requestKey = JSON.stringify([workspaceId, draft, caret, suggestionQuery]);
   const open = !!workspaceId && focused && !dismissed && !!prefix;
   const current = lookup?.key === requestKey ? lookup : null;
   const suggestions = current?.items || [];
@@ -38,7 +40,7 @@ export default function MobileGalleryTagSearch({ workspaceId, value, onSearch }:
     setHighlighted(-1);
     setLookup({ key: requestKey, items: [], status: 'loading' });
     const timer = setTimeout(() => {
-      void fetcher('/api/mobile/tag-feeds?suggest=' + encodeURIComponent(prefix), { signal: controller.signal })
+      void fetcher('/api/mobile/tag-feeds?' + suggestionQuery, { signal: controller.signal })
         .then(async response => {
           if (!response.ok) throw new Error('SUGGESTIONS_UNAVAILABLE');
           const data = await response.json();
@@ -49,7 +51,7 @@ export default function MobileGalleryTagSearch({ workspaceId, value, onSearch }:
         .catch(() => { if (alive) setLookup({ key: requestKey, items: [], status: 'error' }); });
     }, 180);
     return () => { alive = false; clearTimeout(timer); controller.abort(); };
-  }, [fetcher, open, prefix, requestKey]);
+  }, [fetcher, open, suggestionQuery, requestKey]);
 
   const choose = (name: string) => {
     if (!token) return;

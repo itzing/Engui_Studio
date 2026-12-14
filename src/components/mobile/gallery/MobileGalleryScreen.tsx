@@ -459,6 +459,7 @@ export default function MobileGalleryScreen() {
           )}
           <div className="flex items-center gap-2">
             <MobileGalleryTagSearch key={workspaceId || 'no-workspace'} workspaceId={workspaceId} value={query}
+              options={{ bucket: semanticFilter, type: selectedFilters.join(','), favoritesOnly, onlyTrashed: showTrashed }}
               onSearch={next => { if (next === query) void refresh(); else setQuery(next); }} />
             <Link href="/m/gallery/index" aria-label="Tag indexing" title="Tag indexing" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted hover:text-foreground">
               <Tags className="h-4 w-4" />
