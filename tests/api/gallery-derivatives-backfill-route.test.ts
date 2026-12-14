@@ -5,6 +5,8 @@ const { backfillGalleryDerivatives } = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/galleryDerivatives', () => ({ backfillGalleryDerivatives }));
+// Route unit test; workspace isolation is covered by the isolated queue tests.
+vi.mock('@/lib/workspaces/route', () => ({ withWorkspaceRoute: (handler: unknown) => handler }));
 
 import { POST } from '@/app/api/gallery/assets/derivatives/backfill/route';
 

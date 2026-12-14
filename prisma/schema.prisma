@@ -125,6 +125,7 @@ model UsageStats {
 }
 
 model Workspace {
+  galleryDerivativeJobs GalleryDerivativeJob[]
   visualIndexFeeds GalleryTagFeed[]
   visualIndexMeta GallerySearchMeta[]
   visualIndexArchive VisualTagArchive[]
@@ -216,6 +217,7 @@ model PromptWildcard {
 }
 
 model GalleryAsset {
+  derivativeJob GalleryDerivativeJob?
   searchMeta GallerySearchMeta?
   visualTagArchive VisualTagArchive?
   visualIndexTags VisualAssetTag[]
@@ -1664,4 +1666,21 @@ model VisualTagTerm {
   category String
   tags VisualAssetTag[]
   @@map("visual_tag_terms")
+}
+
+model GalleryDerivativeJob {
+  assetId String @id
+  workspaceId String
+  status String @default("queued")
+  version Int @default(0)
+  attempts Int @default(0)
+  nextAttempt Float @default(0)
+  leaseOwner String?
+  leaseUntil Float @default(0)
+  errorCode String?
+  asset GalleryAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@index([status,nextAttempt,leaseUntil], map: "gallery_derivative_queue")
+  @@index([workspaceId,status], map: "gallery_derivative_workspace")
+  @@map("gallery_derivative_jobs")
 }

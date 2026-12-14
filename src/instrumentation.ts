@@ -4,6 +4,8 @@ export async function register() {
     return;
   }
 
+  const { startGalleryDerivativeWorker } = await import('@/lib/galleryDerivativeQueue');
+  startGalleryDerivativeWorker();
   const { startVisualIndexWorker } = await import('@/lib/visualTags/worker');
   startVisualIndexWorker();
   const { startHelperSupervisor } = await import('@/lib/runpodHelper/client');

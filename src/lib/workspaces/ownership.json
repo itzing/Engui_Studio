@@ -786,6 +786,12 @@
         "type": "JoyTagRun",
         "list": true,
         "optional": false
+      },
+      {
+        "name": "galleryDerivativeJobs",
+        "type": "GalleryDerivativeJob",
+        "list": true,
+        "optional": false
       }
     ],
     "relations": [
@@ -1010,6 +1016,12 @@
         "type": "JoyTagRun",
         "list": true,
         "optional": false
+      },
+      {
+        "name": "derivativeJob",
+        "type": "GalleryDerivativeJob",
+        "list": false,
+        "optional": true
       }
     ],
     "relations": [
@@ -7797,6 +7809,96 @@
         "field": "tags",
         "model": "VisualAssetTag",
         "fields": []
+      }
+    ]
+  },
+  "GalleryDerivativeJob": {
+    "table": "gallery_derivative_jobs",
+    "owned": true,
+    "parent": null,
+    "operational": false,
+    "fields": [
+      {
+        "name": "assetId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspaceId",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "status",
+        "type": "String",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "version",
+        "type": "Int",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "attempts",
+        "type": "Int",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "nextAttempt",
+        "type": "Float",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "leaseOwner",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "leaseUntil",
+        "type": "Float",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "errorCode",
+        "type": "String",
+        "list": false,
+        "optional": true
+      },
+      {
+        "name": "asset",
+        "type": "GalleryAsset",
+        "list": false,
+        "optional": false
+      },
+      {
+        "name": "workspace",
+        "type": "Workspace",
+        "list": false,
+        "optional": false
+      }
+    ],
+    "relations": [
+      {
+        "field": "asset",
+        "model": "GalleryAsset",
+        "fields": [
+          "assetId"
+        ]
+      },
+      {
+        "field": "workspace",
+        "model": "Workspace",
+        "fields": [
+          "workspaceId"
+        ]
       }
     ]
   }

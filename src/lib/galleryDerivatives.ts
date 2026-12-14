@@ -1,5 +1,6 @@
 import { registerWorkspaceFile } from '@/lib/workspaces/files';
-import { withWorkspaceActivity, workspaceIsActive } from '@/lib/workspaces/activity';
+import { enqueueGalleryDerivative, runGalleryDerivativeTick } from '@/lib/galleryDerivativeQueue';
+import { requireWorkspaceId } from '@/lib/workspaces/context';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -9,8 +10,9 @@ import { ffmpegService } from '@/lib/ffmpegService';
 
 function resolveLocalPathFromUrl(url: string): string | null {
   if (!url || !url.startsWith('/')) return null;
-  const normalized = url.split('?')[0].replace(/^\//, '');
-  return path.join(process.cwd(), 'public', normalized);
+  const root = path.resolve(process.cwd(), 'public');
+  const target = path.resolve(root, '.' + decodeURIComponent(url.split('?')[0]));
+  return target.startsWith(root + path.sep) ? target : null;
 }
 
 function ensurePublicDir(dirPath: string) {
@@ -26,10 +28,7 @@ function buildDerivativeFileName(assetId: string, originalUrl: string, suffix: s
 async function buildImageDerivatives(asset: { id: string; workspaceId: string; originalUrl: string }) {
   const inputPath = resolveLocalPathFromUrl(asset.originalUrl);
   if (!inputPath || !fs.existsSync(inputPath)) {
-    return {
-      previewUrl: asset.originalUrl,
-      thumbnailUrl: asset.originalUrl,
-    };
+    throw new Error('SOURCE_UNAVAILABLE');
   }
 
   const derivativesDir = path.join(process.cwd(), 'public', 'generations', 'gallery', asset.workspaceId, 'derived');
@@ -61,13 +60,11 @@ async function buildImageDerivatives(asset: { id: string; workspaceId: string; o
 async function buildVideoThumbnail(asset: { id: string; workspaceId: string; originalUrl: string }) {
   const inputPath = resolveLocalPathFromUrl(asset.originalUrl);
   if (!inputPath || !fs.existsSync(inputPath)) {
-    return null;
+    throw new Error('SOURCE_UNAVAILABLE');
   }
 
   const ffmpegAvailable = await ffmpegService.isFFmpegAvailable();
-  if (!ffmpegAvailable) {
-    return null;
-  }
+  if (!ffmpegAvailable) throw new Error('FFMPEG_UNAVAILABLE');
 
   const derivativesDir = path.join(process.cwd(), 'public', 'generations', 'gallery', asset.workspaceId, 'derived');
   ensurePublicDir(derivativesDir);
@@ -88,78 +85,26 @@ function needsGeneratedImageDerivatives(asset: { originalUrl: string; previewUrl
   return !asset.previewUrl || !asset.thumbnailUrl || asset.previewUrl === asset.originalUrl || asset.thumbnailUrl === asset.originalUrl;
 }
 
-export async function generateGalleryDerivatives(assetId: string) {
-  const owner = await prisma.galleryAsset.findUnique({ where: { id: assetId }, select: { workspaceId: true } });
-  if (!owner || !await workspaceIsActive(owner.workspaceId)) throw new Error('Gallery workspace is unavailable.');
-  return withWorkspaceActivity(owner.workspaceId, 'generateGalleryDerivatives', () => generateGalleryDerivativesOwned(assetId));
+export async function buildGalleryDerivativeFiles(asset: { id: string; workspaceId: string; type: string; originalUrl: string; previewUrl: string | null; thumbnailUrl: string | null }, attemptId: string) {
+  const named = { ...asset, id: `${asset.id}-${attemptId}` };
+  if (asset.type === 'image') return buildImageDerivatives(named);
+  if (asset.type === 'video') return { previewUrl: asset.previewUrl || asset.originalUrl, thumbnailUrl: await buildVideoThumbnail(named) };
+  throw new Error('UNSUPPORTED_MEDIA');
 }
-async function generateGalleryDerivativesOwned(assetId: string) {
-  const asset = await prisma.galleryAsset.findUnique({
-    where: { id: assetId },
-    select: {
-      id: true,
-      workspaceId: true,
-      type: true,
-      originalUrl: true,
-      previewUrl: true,
-      thumbnailUrl: true,
-      derivativeStatus: true,
-    },
-  });
 
-  if (!asset) {
-    throw new Error('Gallery asset not found');
-  }
-
-  await prisma.galleryAsset.update({
-    where: { id: assetId },
-    data: { derivativeStatus: 'processing' },
-  });
-
-  try {
-    let previewUrl = asset.previewUrl || asset.originalUrl;
-    let thumbnailUrl = asset.thumbnailUrl || null;
-
-    if (asset.type === 'image') {
-      const generated = await buildImageDerivatives(asset);
-      previewUrl = generated.previewUrl;
-      thumbnailUrl = generated.thumbnailUrl;
-    }
-
-    if (asset.type === 'video') {
-      previewUrl = previewUrl || asset.originalUrl;
-      thumbnailUrl = await buildVideoThumbnail(asset) || thumbnailUrl;
-    }
-
-    if (asset.type === 'audio') {
-      previewUrl = previewUrl || asset.originalUrl;
-    }
-
-    const updated = await prisma.galleryAsset.update({
-      where: { id: assetId },
-      data: {
-        previewUrl,
-        thumbnailUrl,
-        derivativeStatus: 'completed',
-      },
-    });
-
-    return updated;
-  } catch (error) {
-    await prisma.galleryAsset.update({
-      where: { id: assetId },
-      data: { derivativeStatus: 'failed' },
-    });
-    throw error;
-  }
+export async function generateGalleryDerivatives(assetId: string) {
+  const workspaceId = requireWorkspaceId();
+  const owner = await prisma.galleryAsset.findFirst({ where: { id: assetId, workspaceId, trashed: false }, select: { id: true } });
+  if (!owner) throw new Error('Gallery asset not found');
+  await enqueueGalleryDerivative(assetId, true);
+  await runGalleryDerivativeTick({assetId, workspaceId});
+  return prisma.galleryAsset.findUniqueOrThrow({ where: {id: assetId}, select: {id: true, derivativeStatus: true, thumbnailUrl: true, previewUrl: true} });
 }
 
 export function queueGalleryDerivatives(assetId: string) {
-  setTimeout(() => {
-    void generateGalleryDerivatives(assetId).catch((error) => {
-      console.error('Failed to generate gallery derivatives:', error);
-    });
-  }, 0);
+  // The insert trigger is the durable source of truth, including MCP imports.
+  // Keep old callers as an idempotent wake-up path, without process-only work.
+  void enqueueGalleryDerivative(assetId).catch(() => undefined);
 }
 
 export async function backfillGalleryDerivatives(workspaceId: string, limit = 50, assetIds: string[] = []) {
