@@ -33,6 +33,11 @@ const mockAsset: MobileGalleryDetail = {
 
 let currentAsset: MobileGalleryDetail | null = mockAsset;
 
+// Keep Details tests isolated from background tagging/status providers.
+vi.mock('@/components/mobile/MobileTaggers', () => ({ default: () => null }));
+vi.mock('@/components/mobile/gallery/MobileGalleryTagStatus', () => ({ default: () => null }));
+
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
@@ -60,6 +65,23 @@ describe('MobileGalleryDetailsScreen share action', () => {
       value: { writeText: vi.fn().mockResolvedValue(undefined) },
     });
     currentAsset = mockAsset;
+  });
+
+  it('remembers the last loaded Details item, including adjacent navigation, in its workspace', () => {
+    const view = render(React.createElement(MobileGalleryDetailsScreen, { assetId: 'asset-1' }));
+    expect(localStorage.getItem('engui.gallery.lastViewed.ws-1')).toBe('asset-1');
+    view.rerender(React.createElement(MobileGalleryDetailsScreen, { assetId: 'asset-2' }));
+    // A route change must not save the stale previous asset as the new item.
+    expect(localStorage.getItem('engui.gallery.lastViewed.ws-1')).toBe('asset-1');
+    currentAsset = { ...mockAsset, id: 'asset-2' };
+    view.rerender(React.createElement(MobileGalleryDetailsScreen, { assetId: 'asset-2' }));
+    expect(localStorage.getItem('engui.gallery.lastViewed.ws-1')).toBe('asset-2');
+    expect(localStorage.getItem('engui.gallery.lastViewed.ws-2')).toBeNull();
+  });
+
+  it('does not remember an unrelated stale Details response', () => {
+    render(React.createElement(MobileGalleryDetailsScreen, { assetId: 'different-asset' }));
+    expect(localStorage.getItem('engui.gallery.lastViewed.ws-1')).toBeNull();
   });
 
   it('does not show Share for image assets because sharing belongs to the viewer', () => {

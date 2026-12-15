@@ -55,6 +55,15 @@ export default function MobileGalleryDetailsScreen({ assetId }: { assetId: strin
     setTagsInput(asset?.userTags.join(', ') || '');
   }, [asset?.id, asset?.userTags]);
 
+  useEffect(() => {
+    // Includes next/previous navigation in Details, not just the original tile.
+    // The hook can briefly retain the previous asset while a new route loads.
+    if (isLoading || error || !asset?.workspaceId || asset.id !== assetId) return;
+    try {
+      window.localStorage.setItem(`engui.gallery.lastViewed.${asset.workspaceId}`, asset.id);
+    } catch { /* Navigation still works when browser storage is unavailable. */ }
+  }, [asset, assetId, error, isLoading]);
+
   const mediaUrl = useMemo(() => asset?.previewUrl || asset?.originalUrl || '', [asset]);
   const promptVersions = useMemo(() => getPromptVersions({
     prompt: asset?.prompt,

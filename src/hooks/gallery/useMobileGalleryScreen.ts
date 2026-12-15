@@ -122,6 +122,9 @@ export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile')
   const loadingPagesRef = useRef<Set<number>>(new Set());
   const hydratedSelectionRef = useRef(false);
   const loadGenerationRef = useRef(0);
+  const lastHydrationRef = useRef<{ scope: string; filters: string } | null>(null);
+  const filterSignature = JSON.stringify([query.trim(), selectedFilters, semanticFilter, showTrashed, favoritesOnly]);
+
 
   const storageKey = effectiveWorkspaceId ? `engui.gallery.lastViewed.${effectiveWorkspaceId}` : null;
   const desktopOverlayKey = effectiveWorkspaceId ? `engui.desktop.gallery.semanticFilter.v2.${effectiveWorkspaceId}` : null;
@@ -294,7 +297,15 @@ export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile')
     setIsLoading(true);
     setError(null);
     try {
-      const savedSelection = requestedPosition?.assetId || (!query.trim() && storageKey && typeof window !== 'undefined'
+      // A remount (including Details -> Gallery) restores the item within the
+      // saved filter set. Changing filters starts a new result set instead.
+      // Keep same-filter retries/StrictMode replays eligible for restoration.
+      const previousHydration = lastHydrationRef.current;
+      const restoreSelection = surface === 'desktop'
+        ? !query.trim()
+        : previousHydration?.scope !== preferenceScope || previousHydration.filters === filterSignature;
+      lastHydrationRef.current = { scope: preferenceScope, filters: filterSignature };
+      const savedSelection = requestedPosition?.assetId || (restoreSelection && storageKey && typeof window !== 'undefined'
         ? readGalleryPreference(storageKey)
         : null);
 
@@ -331,7 +342,9 @@ export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile')
         });
       }
       setRestoreAbsoluteIndex(focusedAbsoluteIndex);
-      if (focusedAbsoluteIndex !== null) {
+      // The virtualizer can retain its scroll offset even while the list reloads.
+      // An unfocused Mobile result set must explicitly reset that offset to zero.
+      if (focusedAbsoluteIndex !== null || (surface === 'mobile' && selectedIndex !== null)) {
         setRestoreTick((value) => value + 1);
       }
 
@@ -347,7 +360,7 @@ export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile')
         setIsLoading(false);
       }
     }
-  }, [effectiveWorkspaceId, loadPage, query, storageKey]);
+  }, [effectiveWorkspaceId, filterSignature, loadPage, preferenceScope, query, storageKey, surface]);
 
   useEffect(() => {
     if (!prefsHydrated) return;
@@ -419,8 +432,10 @@ export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile')
 
   useEffect(() => {
     if (!prefsHydrated || !storageKey || !selectedAssetId || typeof window === 'undefined') return;
+    // Do not carry the old workspace's selection into the new workspace while loading.
+    if (!loadedAssets.some(({ asset }) => asset.id === selectedAssetId && asset.workspaceId === effectiveWorkspaceId)) return;
     writeGalleryPreference(storageKey, selectedAssetId);
-  }, [prefsHydrated, selectedAssetId, storageKey]);
+  }, [effectiveWorkspaceId, loadedAssets, prefsHydrated, selectedAssetId, storageKey]);
 
   useEffect(() => {
     if (!prefsHydrated || !effectiveWorkspaceId || surface !== 'mobile' || loadedAssets.length === 0 || totalCount <= 0

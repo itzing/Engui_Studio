@@ -258,18 +258,19 @@ export default function MobileGalleryScreen() {
 
   useEffect(() => {
     if (restoreTick <= 0 || restoreHandledTickRef.current === restoreTick) return;
-    if (typeof restoreAbsoluteIndex !== 'number' || restoreAbsoluteIndex < 0) return;
+    const targetIndex = restoreAbsoluteIndex ?? 0;
+    if (targetIndex < 0) return;
     if (isLoading || !parentRef.current || galleryGridWidth <= 0) return;
     restoreHandledTickRef.current = restoreTick;
     if (typeof restoreViewportOffset === 'number') {
       rowVirtualizer.scrollToOffset(galleryPositionScrollOffset(
-        restoreAbsoluteIndex, galleryColumnCount, galleryRowSize, parentRef.current.clientHeight, restoreViewportOffset,
+        targetIndex, galleryColumnCount, galleryRowSize, parentRef.current.clientHeight, restoreViewportOffset,
       ));
     } else {
-      rowVirtualizer.scrollToIndex(Math.floor(restoreAbsoluteIndex / galleryColumnCount), { align: 'center' });
+      rowVirtualizer.scrollToIndex(Math.floor(targetIndex / galleryColumnCount), { align: 'center' });
     }
     positionControl.updateViewport();
-    void ensureRangeLoaded(Math.max(0, restoreAbsoluteIndex - galleryColumnCount * 8), restoreAbsoluteIndex + galleryColumnCount * 8);
+    void ensureRangeLoaded(Math.max(0, targetIndex - galleryColumnCount * 8), targetIndex + galleryColumnCount * 8);
   }, [ensureRangeLoaded, galleryColumnCount, galleryGridWidth, galleryRowSize, isLoading, positionControl.updateViewport, restoreAbsoluteIndex, restoreTick, restoreViewportOffset, rowVirtualizer]);
 
   const openAssetInfo = (asset: MobileGalleryAsset) => {
