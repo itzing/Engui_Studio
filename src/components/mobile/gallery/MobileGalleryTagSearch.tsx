@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Loader2, Search } from 'lucide-react';
+import { Loader2, Search, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { workspaceFetchFor } from '@/lib/workspaces/client';
 import { insertTagCompletion, submittedTagQuery, tagCompletion, tagSuggestionContext, tagSuggestionParams, type TagSuggestionOptions } from '@/lib/mobile/tagSearch';
@@ -73,7 +73,7 @@ export default function MobileGalleryTagSearch({ workspaceId, value, onSearch, o
       aria-expanded={open} aria-controls={open ? listId : undefined}
       aria-activedescendant={open && highlighted >= 0 && suggestions[highlighted] ? `${listId}-${highlighted}` : undefined}
       placeholder="Search tags…" enterKeyHint="search" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
-      maxLength={2000} className="min-h-11 pr-11 text-base sm:text-sm"
+      maxLength={2000} className={`min-h-11 text-base sm:text-sm ${draft || value ? 'pr-[5.5rem]' : 'pr-11'}`}
       onFocus={() => { setFocused(true); setDismissed(false); }}
       onSelect={event => setCaret(event.currentTarget.selectionStart ?? draft.length)}
       onChange={event => { setDraft(event.target.value); setCaret(event.target.selectionStart ?? event.target.value.length); setHighlighted(-1); setDismissed(false); }}
@@ -84,6 +84,12 @@ export default function MobileGalleryTagSearch({ workspaceId, value, onSearch, o
         else if (event.key === 'ArrowUp' && suggestions.length) { event.preventDefault(); setHighlighted(index => index <= 0 ? suggestions.length - 1 : index - 1); }
         else if (event.key === 'Enter' && open && highlighted >= 0 && suggestions[highlighted]) { event.preventDefault(); choose(suggestions[highlighted].name); }
       }} />
+    {!!(draft || value) && <button type="button" aria-label="Clear search" title="Clear tag filters"
+      className="absolute right-11 top-0 flex h-11 w-11 items-center justify-center rounded-md text-gray-400 hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue-500"
+      onClick={() => {
+        setDraft(''); setCaret(0); setLookup(null); setHighlighted(-1); setDismissed(true);
+        onSearch('');
+      }}><X className="h-5 w-5" /></button>}
     <button type="submit" aria-label="Search" title="Search (all tags)" className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-r-md text-gray-400 hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue-500">
       <Search className="h-5 w-5" />
     </button>

@@ -472,7 +472,7 @@ export default function MobileGalleryScreen() {
               onClearAway={positionControl.clearAway}
             />
           </div>
-          <MobileTagControls workspaceId={workspaceId} query={query} onQuery={setQuery} options={{bucket:semanticFilter,type:selectedFilters.join(','),favoritesOnly}} onOptions={options=>{if(options.type)applyMediaFilters(options.type==='all'?['image','video','audio']:options.type.split(',').filter((t):t is 'image'|'video'|'audio'=>['image','video','audio'].includes(t)));if(options.bucket&&['all','common','draft','upscale'].includes(options.bucket))setSemanticFilter(options.bucket as typeof semanticFilter);if(options.favoritesOnly!==undefined&&options.favoritesOnly!==favoritesOnly)toggleGalleryFavorites();}} />
+          <MobileTagControls key={workspaceId || 'no-workspace'} workspaceId={workspaceId} query={query} onQuery={setQuery} options={{bucket:semanticFilter,type:selectedFilters.join(','),favoritesOnly}} onOptions={options=>{if(options.type)applyMediaFilters(options.type==='all'?['image','video','audio']:options.type.split(',').filter((t):t is 'image'|'video'|'audio'=>['image','video','audio'].includes(t)));if(options.bucket&&['all','common','draft','upscale'].includes(options.bucket))setSemanticFilter(options.bucket as typeof semanticFilter);if(options.favoritesOnly!==undefined&&options.favoritesOnly!==favoritesOnly)toggleGalleryFavorites();}} />
         </div>
 
         {isLoading ? (

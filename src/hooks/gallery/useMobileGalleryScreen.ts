@@ -84,6 +84,14 @@ function serializeGalleryMediaFilters(filters: MediaFilter[]) {
   return JSON.stringify(normalizeGalleryMediaFilters(filters));
 }
 
+// Browser storage is a convenience: blocked/full storage must not break filtering.
+function readGalleryPreference(key: string) {
+  try { return window.localStorage.getItem(key); } catch { return null; }
+}
+function writeGalleryPreference(key: string, value: string) {
+  try { window.localStorage.setItem(key, value); } catch { /* Keep current in-memory filters. */ }
+}
+
 export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile') {
   const fetch = useWorkspaceFetch();
   const { activeWorkspaceId, workspaces } = useStudio();
@@ -96,7 +104,9 @@ export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile')
   const [query, setQuery] = useState('');
   const [selectedFilters, setSelectedFilters] = useState<MediaFilter[]>(['image', 'video', 'audio']);
   const [semanticFilter, setSemanticFilter] = useState<GallerySemanticFilter>(() => surface === 'desktop' ? 'all' : 'common');
-  const [prefsHydrated, setPrefsHydrated] = useState(false);
+  const preferenceScope = `${surface}:${effectiveWorkspaceId || ''}`;
+  const [hydratedPreferenceScope, setHydratedPreferenceScope] = useState<string | null>(null);
+  const prefsHydrated = hydratedPreferenceScope === preferenceScope;
   const [showTrashed, setShowTrashed] = useState(false);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
@@ -119,18 +129,21 @@ export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile')
   const mediaFilterStorageKey = effectiveWorkspaceId ? `engui.${surface}.gallery.mediaFilters.${effectiveWorkspaceId}` : null;
   const mobileFavoritesStorageKey = effectiveWorkspaceId ? `engui.mobile.gallery.favoritesOnly.${effectiveWorkspaceId}` : null;
 
+  const mobileQueryStorageKey = effectiveWorkspaceId ? `engui.mobile.gallery.tagQuery.${effectiveWorkspaceId}` : null;
+  const mobileTrashStorageKey = effectiveWorkspaceId ? `engui.mobile.gallery.showTrashed.${effectiveWorkspaceId}` : null;
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
     if (!effectiveWorkspaceId) {
-      setPrefsHydrated(true);
+      setHydratedPreferenceScope(preferenceScope);
       return;
     }
 
     if (surface === 'desktop') {
-      const savedDesktop = desktopOverlayKey ? window.localStorage.getItem(desktopOverlayKey) : null;
-      const savedLegacyDesktop = legacyDesktopOverlayKey ? window.localStorage.getItem(legacyDesktopOverlayKey) : null;
-      const savedMediaFilters = mediaFilterStorageKey ? parseStoredGalleryMediaFilters(window.localStorage.getItem(mediaFilterStorageKey)) : null;
+      const savedDesktop = desktopOverlayKey ? readGalleryPreference(desktopOverlayKey) : null;
+      const savedLegacyDesktop = legacyDesktopOverlayKey ? readGalleryPreference(legacyDesktopOverlayKey) : null;
+      const savedMediaFilters = mediaFilterStorageKey ? parseStoredGalleryMediaFilters(readGalleryPreference(mediaFilterStorageKey)) : null;
       if (savedDesktop === 'all' || savedDesktop === 'common' || savedDesktop === 'draft' || savedDesktop === 'upscale') {
         setSemanticFilter(savedDesktop);
       } else if (savedLegacyDesktop === 'all' || savedLegacyDesktop === 'draft' || savedLegacyDesktop === 'upscale') {
@@ -141,27 +154,25 @@ export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile')
       if (savedMediaFilters) {
         setSelectedFilters(savedMediaFilters);
       }
-      setPrefsHydrated(true);
+      setHydratedPreferenceScope(preferenceScope);
       return;
     }
 
     const scopedKey = `engui.mobile.gallery.semanticFilter.${effectiveWorkspaceId}`;
     const mobileLegacyKey = 'engui.mobile.library.semanticFilter';
     const saved = [scopedKey, mobileLegacyKey]
-      .map((key) => window.localStorage.getItem(key))
+      .map((key) => readGalleryPreference(key))
       .find((value) => value === 'all' || value === 'common' || value === 'draft' || value === 'upscale');
-    if (saved === 'all' || saved === 'common' || saved === 'draft' || saved === 'upscale') {
-      setSemanticFilter(saved);
-    }
-    const savedMediaFilters = mediaFilterStorageKey ? parseStoredGalleryMediaFilters(window.localStorage.getItem(mediaFilterStorageKey)) : null;
-    if (savedMediaFilters) {
-      setSelectedFilters(savedMediaFilters);
-    }
+    setSemanticFilter(saved === 'all' || saved === 'common' || saved === 'draft' || saved === 'upscale' ? saved : 'common');
+    const savedMediaFilters = mediaFilterStorageKey ? parseStoredGalleryMediaFilters(readGalleryPreference(mediaFilterStorageKey)) : null;
+    setSelectedFilters(savedMediaFilters || [...TYPE_FILTERS]);
+    setQuery((mobileQueryStorageKey ? readGalleryPreference(mobileQueryStorageKey) : null) || '');
+    setShowTrashed(!!mobileTrashStorageKey && readGalleryPreference(mobileTrashStorageKey) === 'true');
     if (mobileFavoritesStorageKey) {
-      setFavoritesOnly(window.localStorage.getItem(mobileFavoritesStorageKey) === 'true');
+      setFavoritesOnly(readGalleryPreference(mobileFavoritesStorageKey) === 'true');
     }
-    setPrefsHydrated(true);
-  }, [desktopOverlayKey, effectiveWorkspaceId, legacyDesktopOverlayKey, mediaFilterStorageKey, mobileFavoritesStorageKey, surface]);
+    setHydratedPreferenceScope(preferenceScope);
+  }, [desktopOverlayKey, effectiveWorkspaceId, legacyDesktopOverlayKey, mediaFilterStorageKey, mobileFavoritesStorageKey, mobileQueryStorageKey, mobileTrashStorageKey, preferenceScope, surface]);
 
   const loadedAssets = useMemo(() => {
     const entries = Object.values(loadedPages)
@@ -284,7 +295,7 @@ export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile')
     setError(null);
     try {
       const savedSelection = requestedPosition?.assetId || (!query.trim() && storageKey && typeof window !== 'undefined'
-        ? window.localStorage.getItem(storageKey)
+        ? readGalleryPreference(storageKey)
         : null);
 
       setLoadedPages({});
@@ -382,31 +393,38 @@ export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile')
     if (typeof window === 'undefined' || !effectiveWorkspaceId || !prefsHydrated) return;
     if (surface === 'desktop') {
       if (desktopOverlayKey) {
-        window.localStorage.setItem(desktopOverlayKey, semanticFilter);
+        writeGalleryPreference(desktopOverlayKey, semanticFilter);
       }
       return;
     }
-    window.localStorage.setItem(`engui.mobile.gallery.semanticFilter.${effectiveWorkspaceId}`, semanticFilter);
-    workspaceStorage()?.setItem('engui.mobile.library.semanticFilter', semanticFilter);
+    writeGalleryPreference(`engui.mobile.gallery.semanticFilter.${effectiveWorkspaceId}`, semanticFilter);
+    try { workspaceStorage(effectiveWorkspaceId)?.setItem('engui.mobile.library.semanticFilter', semanticFilter); } catch { /* Storage may be unavailable. */ }
   }, [desktopOverlayKey, effectiveWorkspaceId, prefsHydrated, semanticFilter, surface]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !mediaFilterStorageKey || !prefsHydrated) return;
-    window.localStorage.setItem(mediaFilterStorageKey, serializeGalleryMediaFilters(selectedFilters));
+    writeGalleryPreference(mediaFilterStorageKey, serializeGalleryMediaFilters(selectedFilters));
   }, [mediaFilterStorageKey, prefsHydrated, selectedFilters]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !mobileFavoritesStorageKey || !prefsHydrated || surface !== 'mobile') return;
-    window.localStorage.setItem(mobileFavoritesStorageKey, favoritesOnly ? 'true' : 'false');
+    writeGalleryPreference(mobileFavoritesStorageKey, favoritesOnly ? 'true' : 'false');
   }, [favoritesOnly, mobileFavoritesStorageKey, prefsHydrated, surface]);
 
   useEffect(() => {
-    if (!storageKey || !selectedAssetId || typeof window === 'undefined') return;
-    window.localStorage.setItem(storageKey, selectedAssetId);
-  }, [selectedAssetId, storageKey]);
+    if (surface !== 'mobile' || !prefsHydrated || !mobileQueryStorageKey || !mobileTrashStorageKey) return;
+    writeGalleryPreference(mobileQueryStorageKey, query);
+    writeGalleryPreference(mobileTrashStorageKey, showTrashed ? 'true' : 'false');
+  }, [mobileQueryStorageKey, mobileTrashStorageKey, prefsHydrated, query, showTrashed, surface]);
 
   useEffect(() => {
-    if (!effectiveWorkspaceId || surface !== 'mobile' || loadedAssets.length === 0 || totalCount <= 0) return;
+    if (!prefsHydrated || !storageKey || !selectedAssetId || typeof window === 'undefined') return;
+    writeGalleryPreference(storageKey, selectedAssetId);
+  }, [prefsHydrated, selectedAssetId, storageKey]);
+
+  useEffect(() => {
+    if (!prefsHydrated || !effectiveWorkspaceId || surface !== 'mobile' || loadedAssets.length === 0 || totalCount <= 0
+      || loadedAssets.some(({ asset }) => asset.workspaceId !== effectiveWorkspaceId)) return;
     writeMobileDetailsSnapshot('gallery', {
       workspaceId: effectiveWorkspaceId,
       entries: loadedAssets.map(({ asset, absoluteIndex }) => ({ id: asset.id, absoluteIndex })),
@@ -423,7 +441,7 @@ export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile')
         ...(query.trim() ? { q: query.trim() } : {}),
       },
     });
-  }, [effectiveWorkspaceId, favoritesOnly, loadedAssets, query, selectedFilters, semanticFilter, showTrashed, surface, totalCount]);
+  }, [effectiveWorkspaceId, favoritesOnly, loadedAssets, prefsHydrated, query, selectedFilters, semanticFilter, showTrashed, surface, totalCount]);
 
   useEffect(() => {
     const handleGalleryAssetChanged = () => {
@@ -518,7 +536,7 @@ export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile')
     setSelectedAssetId(nextAssetId);
     setSelectedAbsoluteIndex(typeof absoluteIndex === 'number' ? absoluteIndex : asset ? assetIndexMap[asset.id] ?? null : null);
     if (nextAssetId && storageKey && typeof window !== 'undefined') {
-      window.localStorage.setItem(storageKey, nextAssetId);
+      writeGalleryPreference(storageKey, nextAssetId);
     }
   }, [assetIndexMap, storageKey]);
 
@@ -558,7 +576,7 @@ export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile')
     setSelectedAssetId(asset.id);
     setSelectedAbsoluteIndex(absoluteIndex);
     if (storageKey && typeof window !== 'undefined') {
-      window.localStorage.setItem(storageKey, asset.id);
+      writeGalleryPreference(storageKey, asset.id);
     }
   }, [openViewer, selectedAssetId, storageKey]);
 
