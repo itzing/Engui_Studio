@@ -1,6 +1,6 @@
 # ENGUI-657 — Persistent Mobile Gallery tag filters
 
-Status: In Progress
+Status: Done
 Owner request: Telegram 15656, 2026-12-15.
 
 ## Scope
@@ -21,3 +21,5 @@ Mobile applied tag query and trash view now persist in per-workspace browser sto
 Clear search (X) clears both draft and applied query. Clear tag filters removes Require/Any/Exclude chips, candidate and applied search while preserving media filters and saved feed definitions. Saved feed selector derives the current match from query/options, including after reload.
 
 55 synthetic regression tests passed; the 7 new persistence tests were rechecked after a test-only matcher typing correction. Targeted ESLint: no errors (existing warnings). TypeScript: baseline 69 normalized diagnostics, no new diagnostics. Production build passes. Chromium and WebKit verify real Details/Back navigation, reload before the first filtered request, saved feed restore/clear and retained autocomplete/touch/keyboard behavior on mocked synthetic data.
+
+Deployed 2026-12-15T10:32:40.246313+00:00; build oND6_MmcEYEID_wjDrJMB, source c776fb09747ea1b0c3d67e3b7b268048b9befea5. Gallery, indexing, carousel and root health checks all HTTP200. No database changes. Previous deployment retained for rollback; temporary isolated preview is stopped.
