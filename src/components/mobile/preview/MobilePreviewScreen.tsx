@@ -211,7 +211,7 @@ export default function MobilePreviewScreen() {
               <div className="flex min-h-[18rem] items-center justify-center overflow-hidden rounded-lg border border-border bg-black/30">
                 {preview.url ? (
                   preview.type === 'video' ? (
-                    <ManagedVideo src={preview.url} controls playsInline className="max-h-[70vh] w-full object-contain" />
+                    <ManagedVideo mobileSound modelId={preview.modelId} src={preview.url} controls playsInline className="max-h-[70vh] w-full object-contain" />
                   ) : preview.type === 'image' ? (
                     <img src={preview.url} alt={preview.prompt || preview.title || preview.id} className="max-h-[70vh] w-full object-contain" />
                   ) : (

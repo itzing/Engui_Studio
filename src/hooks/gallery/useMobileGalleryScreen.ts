@@ -23,6 +23,7 @@ export type MobileGalleryAsset = {
   userTags?: string[];
   autoTags?: string[];
   sourceJobId?: string | null;
+  modelId?: string | null;
   sourceOutputId?: string | null;
   bucket?: 'common' | 'draft' | 'upscale';
   prompt?: string | null;
@@ -209,6 +210,7 @@ export function useMobileGalleryScreen(surface: 'mobile' | 'desktop' = 'mobile')
   const loadedViewerItems = useMemo(
     () => loadedAssets.map((entry) => ({
       id: entry.asset.id,
+      modelId: entry.asset.modelId,
       url: entry.asset.originalUrl,
       posterUrl: entry.asset.type === 'video' ? (entry.asset.thumbnailUrl || entry.asset.previewUrl || null) : null,
       favorited: entry.asset.favorited,

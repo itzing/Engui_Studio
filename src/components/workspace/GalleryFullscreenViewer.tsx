@@ -4,11 +4,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ManagedVideo } from '@/components/media/ManagedVideo';
 import { RecoverableVideo } from '@/components/media/RecoverableVideo';
 import { requestVideoPlayback } from '@/lib/media/videoLifecycle';
+import { setMobileVideoSound, useMobileVideoSound } from '@/lib/media/mobileVideoSound';
 import { currentBrowserWorkspaceId } from '@/lib/workspaces/client';
 import Lightbox from 'yet-another-react-lightbox';
 import type { ZoomRef } from 'yet-another-react-lightbox/plugins/zoom';
 import Zoom from 'yet-another-react-lightbox/plugins/zoom';
-import { ArrowRight, Heart, HeartOff, Info, Loader2, Play, Repeat, Share2, Shuffle, Square, X } from 'lucide-react';
+import { ArrowRight, Heart, HeartOff, Info, Loader2, Play, Repeat, Share2, Shuffle, Square, Volume2, VolumeX, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,6 +22,7 @@ export type GalleryFullscreenViewerItem = {
   id: string;
   url: string;
   posterUrl?: string | null;
+  modelId?: string | null;
   favorited?: boolean;
   type?: 'image' | 'video' | 'audio';
   bucket?: GalleryViewerBucket;
@@ -103,6 +105,7 @@ export function GalleryFullscreenViewer({
 
   const safeIndex = useMemo(() => clampIndex(currentIndex, items.length), [currentIndex, items.length]);
   const currentItem = useMemo(() => items[safeIndex] || null, [items, safeIndex]);
+  const videoSoundEnabled = useMobileVideoSound(currentItem?.modelId);
   const slideshowEnabled = isDesktop && items.length > 1;
   const canGoPrevious = safeIndex > 0;
   const canGoNext = safeIndex < items.length - 1;
@@ -149,6 +152,12 @@ export function GalleryFullscreenViewer({
     if (!video) return;
     void requestVideoPlayback(video).catch(() => {});
   }, []);
+
+  const toggleVideoSound = useCallback(() => {
+    const video = activeVideoRef.current;
+    if (!video || !mobileVideoLifecycle || currentItem?.type !== 'video') return;
+    setMobileVideoSound(video.muted || video.volume === 0);
+  }, [currentItem?.type, mobileVideoLifecycle]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -777,7 +786,8 @@ export function GalleryFullscreenViewer({
                     poster={currentItem.posterUrl || undefined}
                     controls={currentItem.type === 'video' && videoControlsItemId === currentItem.id}
                     autoPlay={currentItem.type === 'video'}
-                    muted loop playsInline preload="auto"
+                    mobileSound modelId={currentItem.modelId}
+                    loop playsInline preload="auto"
                     className="block h-full w-full object-contain"
                   />
                 </div>
@@ -878,7 +888,20 @@ export function GalleryFullscreenViewer({
                     </div>
                   ) : null}
 
-                  <div className="absolute right-3 top-0 z-20" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}>
+                  <div className="absolute right-3 top-0 z-20 flex items-center gap-2" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}>
+                    {mobileVideoLifecycle && currentItem.type === 'video' ? (
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="secondary"
+                        className="h-11 w-11 rounded-full bg-black/70 hover:bg-black/85 text-white border border-white/10"
+                        onClick={(event) => { event.stopPropagation(); toggleVideoSound(); }}
+                        aria-label={videoSoundEnabled ? 'Mute video' : 'Unmute video'}
+                        title={videoSoundEnabled ? 'Mute video' : 'Unmute video'}
+                      >
+                        {videoSoundEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+                      </Button>
+                    ) : null}
                     <Button
                       size="icon"
                       variant="secondary"

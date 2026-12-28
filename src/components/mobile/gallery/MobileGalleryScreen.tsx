@@ -574,6 +574,7 @@ export default function MobileGalleryScreen() {
         open={viewerOpen}
         items={loadedViewerItems.map((asset) => ({
           id: asset.id,
+          modelId: asset.modelId,
           url: asset.url,
           posterUrl: asset.posterUrl,
           favorited: asset.favorited,

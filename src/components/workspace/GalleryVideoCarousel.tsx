@@ -1,12 +1,13 @@
 'use client';
 import { ManagedVideo } from '@/components/media/ManagedVideo';
+import { isLtxVideo, setMobileVideoSound, useMobileVideoSound } from '@/lib/media/mobileVideoSound';
 import { canRequestVideoPlayback, retryVideoPlayback, requestVideoPlayback as playOwnedVideo } from '@/lib/media/videoLifecycle';
 import { workspaceFetch as fetch } from '@/lib/workspaces/client';
 import { useWorkspaceFetch } from '@/lib/workspaces/useWorkspaceFetch';
 
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Clapperboard, Film, Heart, Image as ImageIcon, Info, Loader2, Pause, Play, RefreshCw, Share2, Shuffle, SlidersHorizontal, Type, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clapperboard, Film, Heart, Image as ImageIcon, Info, Loader2, Pause, Play, RefreshCw, Share2, Shuffle, SlidersHorizontal, Type, Volume2, VolumeX, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
@@ -1485,7 +1486,7 @@ export function GalleryVideoCarousel({
 
   const requestVideoPlayback = useCallback((instanceId: string, video: HTMLVideoElement, forceInteractionRetry = false) => {
     if (!canRequestVideoPlayback(video)) return;
-    video.muted = true;
+    if (!manageVideoLifecycle) video.muted = true;
     video.loop = !(flowModeRef.current && instanceId.startsWith('flow-'));
     video.playsInline = true;
     const alreadyRequested = playRequestedVideoInstanceIdsRef.current.has(instanceId);
@@ -1503,7 +1504,7 @@ export function GalleryVideoCarousel({
         playInteractionRetryVideoInstanceIdsRef.current.delete(instanceId);
       });
     }
-  }, []);
+  }, [manageVideoLifecycle]);
 
   const restartFlowVideoAfterEnded = useCallback((instanceId: string, video: HTMLVideoElement) => {
     if (!flowModeRef.current || !instanceId.startsWith('flow-') || !canRequestVideoPlayback(video)) return;
@@ -2161,6 +2162,8 @@ export function GalleryVideoCarousel({
   const settledTikTokSlot = activeSlots.find((slot) => slot.entry.id === settledTikTokId && slot.entry.kind === 'video');
   const settledTikTokAsset = settledTikTokSlot?.entry.kind === 'video' ? settledTikTokSlot.entry.asset : null;
   const persistentTikTokSource = settledTikTokAsset?.previewUrl || settledTikTokAsset?.originalUrl;
+  const soundModelId = settledTikTokAsset?.modelId || activeSlots.flatMap((slot) => slot.entry.kind === 'video' && isLtxVideo(slot.entry.asset.modelId) ? [slot.entry.asset.modelId] : [])[0];
+  const videoSoundEnabled = useMobileVideoSound(soundModelId);
   const onPersistentTikTokReady = (video: HTMLVideoElement) => {
     if (!settledTikTokSlot || !persistentTikTokSource || video.readyState < 2) return;
     if (video.dataset.mediaSource !== persistentTikTokSource) return;
@@ -2276,6 +2279,16 @@ export function GalleryVideoCarousel({
     <div
       className="relative h-full min-h-[100dvh] overflow-hidden bg-black"
     >
+      {manageVideoLifecycle ? (
+        <Button type="button" size="icon" variant="secondary"
+          className="absolute right-16 z-40 h-11 w-11 rounded-full border border-white/10 bg-black/70 text-white hover:bg-black/85"
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+          aria-label={videoSoundEnabled ? 'Mute all videos' : 'Unmute all videos'}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => { event.stopPropagation(); setMobileVideoSound(!videoSoundEnabled); }}>
+          {videoSoundEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+        </Button>
+      ) : null}
       {showControls ? (
         <div
           className="absolute left-0 right-0 top-0 z-30 min-h-20 pb-3"
@@ -2711,7 +2724,8 @@ export function GalleryVideoCarousel({
                   return neighbor?.entry.kind === 'video' ? neighbor.entry.asset.previewUrl || neighbor.entry.asset.originalUrl : '';
                 })}
                 poster={settledTikTokAsset ? readTikTokVideoPosterUrl(settledTikTokAsset) || settledTikTokAsset.thumbnailUrl || undefined : undefined}
-                muted loop autoPlay playsInline preload="auto"
+                mobileSound modelId={settledTikTokAsset?.modelId}
+                loop autoPlay playsInline preload="auto"
                 className={`h-full w-full object-contain ${settledTikTokSlot && videoReadyInstanceIds.has(settledTikTokSlot.instanceId) ? '' : 'opacity-0'}`}
                 onLoadedData={(event) => onPersistentTikTokReady(event.currentTarget)}
                 onCanPlay={(event) => onPersistentTikTokReady(event.currentTarget)}
@@ -2764,7 +2778,7 @@ export function GalleryVideoCarousel({
                     <VideoElement
                       key={isTikTokSlot ? `${slot.instanceId}:${tiktokVideoRetryVersions[slot.instanceId] || 0}` : slot.instanceId}
                       {...(manageVideoLifecycle
-                        ? { onElement: (node: HTMLVideoElement | null) => {
+                        ? { mobileSound: true, modelId: slot.entry.asset.modelId, onElement: (node: HTMLVideoElement | null) => {
                           if (node) {
                             videoRefs.current[slot.instanceId] = node;
                           } else {

@@ -52,6 +52,7 @@ type LoadedJobsPage = {
 
 type MobileJobViewerItem = {
   id: string;
+  modelId: string;
   url: string;
   posterUrl?: string | null;
   favorited: false;
@@ -113,6 +114,7 @@ export function useMobileJobsScreen() {
       ))
       .map(({ job, absoluteIndex }) => ({
         id: job.id,
+        modelId: job.modelId,
         url: job.resultUrl,
         posterUrl: job.type === 'video' ? (job.thumbnailUrl || null) : null,
         favorited: false,

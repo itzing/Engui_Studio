@@ -447,7 +447,7 @@ export default function MobileJobsScreen() {
       <GalleryFullscreenViewer
         manageVideoLifecycle
         open={viewerOpen}
-        items={loadedViewerItems.map((item) => ({ id: item.id, url: item.url, posterUrl: item.posterUrl, favorited: false, type: item.type }))}
+        items={loadedViewerItems.map((item) => ({ id: item.id, modelId: item.modelId, url: item.url, posterUrl: item.posterUrl, favorited: false, type: item.type }))}
         currentIndex={selectedLoadedViewerIndex >= 0 ? selectedLoadedViewerIndex : viewerIndex}
         onIndexChange={updateViewerIndex}
         onClose={closeViewer}

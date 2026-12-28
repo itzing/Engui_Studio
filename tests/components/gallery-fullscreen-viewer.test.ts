@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockShareGalleryAsset = vi.hoisted(() => vi.fn().mockResolvedValue('file'));
@@ -74,6 +74,7 @@ describe('GalleryFullscreenViewer touch swipe navigation', () => {
     mockShareGalleryAsset.mockResolvedValue('file');
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1024 });
     window.localStorage.clear();
+    window.dispatchEvent(new StorageEvent('storage', { key: null, newValue: null }));
     Object.defineProperty(HTMLMediaElement.prototype, 'play', { configurable: true, value: vi.fn().mockResolvedValue(undefined) });
     Object.defineProperty(HTMLMediaElement.prototype, 'pause', { configurable: true, value: vi.fn() });
     Object.defineProperty(HTMLMediaElement.prototype, 'load', { configurable: true, value: vi.fn() });
@@ -230,6 +231,122 @@ describe('GalleryFullscreenViewer touch swipe navigation', () => {
     }
     view.unmount();
     expect(player.getAttribute('src')).toBeNull();
+  });
+
+
+  it.each([390, 1024])('lets Mobile users enable sound without replacing or seeking the player at width %s', async (width) => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width });
+    const videoItems = [{ id: 'audio-video', url: '/audio-video.mp4', type: 'video' as const }];
+    render(React.createElement(GalleryFullscreenViewer, {
+      open: true, manageVideoLifecycle: true, items: videoItems, currentIndex: 0,
+      onIndexChange: vi.fn(), onClose: vi.fn(),
+    }));
+    const video = await screen.findByTestId('gallery-fullscreen-video') as HTMLVideoElement;
+    await waitFor(() => expect(video.getAttribute('src')).toBe('/audio-video.mp4'));
+    video.currentTime = 12;
+    expect(video.muted).toBe(true);
+    const loadCalls = vi.mocked(video.load).mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Unmute video' }));
+    expect(video.muted).toBe(false);
+    expect(video.currentTime).toBe(12);
+    expect(screen.getByTestId('gallery-fullscreen-video')).toBe(video);
+    expect(vi.mocked(video.load).mock.calls).toHaveLength(loadCalls);
+    fireEvent.click(screen.getByRole('button', { name: 'Mute video' }));
+    expect(video.muted).toBe(true);
+  });
+
+  it('keeps the common sound choice across Mobile source changes and reopening', async () => {
+    const videoItems = [
+      { id: 'a', url: '/a.mp4', type: 'video' as const },
+      { id: 'b', url: '/b.mp4', type: 'video' as const },
+      { id: 'c', url: '/c.jpg', type: 'image' as const },
+    ];
+    const props = { open: true, manageVideoLifecycle: true, items: videoItems, currentIndex: 0, onIndexChange: vi.fn(), onClose: vi.fn() };
+    const view = render(React.createElement(GalleryFullscreenViewer, props));
+    const video = await screen.findByTestId('gallery-fullscreen-video') as HTMLVideoElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Unmute video' }));
+    view.rerender(React.createElement(GalleryFullscreenViewer, { ...props, currentIndex: 2 }));
+    expect(screen.queryByRole('button', { name: /^(Unmute|Mute) video$/ })).toBeNull();
+    view.rerender(React.createElement(GalleryFullscreenViewer, { ...props, currentIndex: 1 }));
+    expect(screen.getByTestId('gallery-fullscreen-video')).toBe(video);
+    expect(video.muted).toBe(false);
+    expect(screen.getByRole('button', { name: 'Mute video' })).toBeTruthy();
+    view.rerender(React.createElement(GalleryFullscreenViewer, { ...props, open: false }));
+    view.rerender(React.createElement(GalleryFullscreenViewer, props));
+    expect((await screen.findByTestId('gallery-fullscreen-video') as HTMLVideoElement).muted).toBe(false);
+    expect(screen.getByRole('button', { name: 'Mute video' })).toBeTruthy();
+  });
+
+  it('synchronizes the sound button with native controls and restores zero volume without resuming a user-paused video', async () => {
+    render(React.createElement(GalleryFullscreenViewer, {
+      open: true, manageVideoLifecycle: true, items: [{ id: 'a', url: '/a.mp4', type: 'video' as const }], currentIndex: 0,
+      onIndexChange: vi.fn(), onClose: vi.fn(),
+    }));
+    const video = await screen.findByTestId('gallery-fullscreen-video') as HTMLVideoElement;
+    await waitFor(() => expect(video.getAttribute('src')).toBe('/a.mp4'));
+    act(() => { video.muted = false; fireEvent.volumeChange(video); });
+    expect(screen.getByRole('button', { name: 'Mute video' })).toBeTruthy();
+    act(() => { video.volume = 0; fireEvent.volumeChange(video); });
+    expect(screen.getByRole('button', { name: 'Unmute video' })).toBeTruthy();
+    expect(video.muted).toBe(true);
+    Object.defineProperty(video, 'paused', { configurable: true, value: true });
+    const playCalls = vi.mocked(video.play).mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Unmute video' }));
+    expect(video.volume).toBe(1);
+    expect(video.muted).toBe(false);
+    expect(vi.mocked(video.play).mock.calls).toHaveLength(playCalls);
+    act(() => { video.muted = true; fireEvent.volumeChange(video); });
+    expect(screen.getByRole('button', { name: 'Unmute video' })).toBeTruthy();
+  });
+
+  it('requests playback in the same gesture if a playing Mobile video pauses when unmuted', async () => {
+    render(React.createElement(GalleryFullscreenViewer, {
+      open: true, manageVideoLifecycle: true, items: [{ id: 'a', url: '/a.mp4', type: 'video' as const }], currentIndex: 0,
+      onIndexChange: vi.fn(), onClose: vi.fn(),
+    }));
+    const video = await screen.findByTestId('gallery-fullscreen-video') as HTMLVideoElement;
+    await waitFor(() => expect(video.getAttribute('src')).toBe('/a.mp4'));
+    await Promise.resolve(); await Promise.resolve();
+    let paused = false, muted = true;
+    Object.defineProperty(video, 'paused', { configurable: true, get: () => paused });
+    Object.defineProperty(video, 'muted', { configurable: true, get: () => muted, set: value => { if (muted && !value) paused = true; muted = value; } });
+    const play = vi.fn().mockImplementation(() => { expect(video.muted).toBe(false); paused = false; return Promise.resolve(); });
+    Object.defineProperty(video, 'play', { configurable: true, value: play });
+    fireEvent.click(screen.getByRole('button', { name: 'Unmute video' }));
+    expect(play).toHaveBeenCalledOnce();
+    expect(video.paused).toBe(false);
+  });
+
+  it.each([390, 1024])('defaults LTX to audible and applies a manual choice across models at width %s', async (width) => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width });
+    const props = { open: true, manageVideoLifecycle: true, items: [
+      { id: 'ltx', url: '/ltx.mp4', type: 'video' as const, modelId: 'ltx25' },
+      { id: 'wan', url: '/wan.mp4', type: 'video' as const, modelId: 'wan22' },
+    ], currentIndex: 0, onIndexChange: vi.fn(), onClose: vi.fn() };
+    const view = render(React.createElement(GalleryFullscreenViewer, props));
+    const video = await screen.findByTestId('gallery-fullscreen-video') as HTMLVideoElement;
+    expect(video.muted).toBe(false);
+    expect(localStorage.getItem('engui.mobile.videoSound.v1')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Mute video' }));
+    view.rerender(React.createElement(GalleryFullscreenViewer, { ...props, currentIndex: 1 }));
+    expect(video.muted).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Unmute video' }));
+    expect(video.muted).toBe(false);
+    view.rerender(React.createElement(GalleryFullscreenViewer, props));
+    expect(video.muted).toBe(false);
+    expect(localStorage.getItem('engui.mobile.videoSound.v1')).toBe('on');
+  });
+
+  it('leaves the Desktop player and its existing native sound controls unchanged', async () => {
+    render(React.createElement(GalleryFullscreenViewer, {
+      open: true, items: [{ id: 'a', url: '/a.mp4', type: 'video' as const }], currentIndex: 0,
+      onIndexChange: vi.fn(), onClose: vi.fn(),
+    }));
+    const video = await screen.findByTestId('gallery-fullscreen-video') as HTMLVideoElement;
+    expect(video.muted).toBe(true);
+    expect(screen.queryByRole('button', { name: /^(Unmute|Mute) video$/ })).toBeNull();
+    fireEvent.click(video.parentElement!);
+    expect(video.controls).toBe(true);
   });
 
 });
