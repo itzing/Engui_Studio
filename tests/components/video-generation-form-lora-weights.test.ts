@@ -936,8 +936,8 @@ describe('VideoGenerationForm WAN22 LoRA weight persistence', () => {
     expect(heightInput?.value).toBe('1280');
   });
 
-  it('selects a Wan Animate reference image from Gallery', async () => {
-    setWorkflowActiveModel('video', 'wan-animate');
+  it.each(['wan-animate', 'wan22', ...(getModelById('ltx25') ? ['ltx25'] : [])])('selects a %s reference image from Gallery', async (modelId) => {
+    setWorkflowActiveModel('video', modelId);
 
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
@@ -953,6 +953,8 @@ describe('VideoGenerationForm WAN22 LoRA weight persistence', () => {
       if (url.includes('/api/gallery/assets?')) {
         expect(url).toContain('type=image');
         expect(url).toContain('bucket=all');
+        expect(url).toContain('workspaceId=ws-1');
+        expect(url).toContain('includeTrashed=false');
         return jsonResponse({
           success: true,
           assets: [
@@ -992,8 +994,8 @@ describe('VideoGenerationForm WAN22 LoRA weight persistence', () => {
 
     await waitFor(() => {
       const stored = JSON.parse(workspaceStorage()!.getItem(CREATE_DRAFT_STATE_STORAGE_KEY) || '{}');
-      expect(stored.workflows.video.drafts['wan-animate'].draft.imagePreviewUrl).toBe('/generations/gallery/ws-1/ref.png');
-      expect(stored.workflows.video.drafts['wan-animate'].draft.parameterValues.sourceImageGenerationSnapshot).toMatchObject({
+      expect(stored.workflows.video.drafts[modelId].draft.imagePreviewUrl).toBe('/generations/gallery/ws-1/ref.png');
+      expect(stored.workflows.video.drafts[modelId].draft.parameterValues.sourceImageGenerationSnapshot).toMatchObject({
         galleryAssetId: 'gallery-ref-1',
         prompt: 'gallery reference prompt',
         modelId: 'z-image',
@@ -1004,8 +1006,8 @@ describe('VideoGenerationForm WAN22 LoRA weight persistence', () => {
     });
   });
 
-  it('loads later Gallery reference picker pages for virtualized rows', async () => {
-    setWorkflowActiveModel('video', 'wan-animate');
+  it.each(['wan-animate', 'wan22', ...(getModelById('ltx25') ? ['ltx25'] : [])])('loads later %s Gallery reference picker pages for virtualized rows', async (modelId) => {
+    setWorkflowActiveModel('video', modelId);
     mockVirtualRows.mockReturnValue([{ index: 30, key: 'row-30', start: 3960, size: 132 }]);
 
     const requestedPages: string[] = [];

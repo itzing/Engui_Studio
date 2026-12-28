@@ -603,6 +603,7 @@ export default function VideoGenerationForm() {
         ? Number((Number(currentFrameCount) / Number(currentFps)).toFixed(2))
         : undefined;
     const isWanAnimateModel = currentModel?.id === 'wan-animate';
+    const hasImageInput = !!currentModel && isInputVisible(currentModel, 'image', parameterValues);
     const isMobileCreateRoute = pathname?.startsWith('/m/');
     const isDesktopCreateSurface = !isPhoneLayout && !isMobileCreateRoute;
     const galleryReferenceColumnCount = isPhoneLayout ? 2 : 6;
@@ -703,7 +704,7 @@ export default function VideoGenerationForm() {
     }, [activeWorkspaceId, galleryReferenceQuery, mergeGalleryReferencePage]);
 
     useEffect(() => {
-        if (!isGalleryReferencePickerOpen || currentModel?.id !== 'wan-animate') return;
+        if (!isGalleryReferencePickerOpen || !hasImageInput) return;
 
         const generation = galleryReferenceGenerationRef.current + 1;
         galleryReferenceGenerationRef.current = generation;
@@ -725,7 +726,7 @@ export default function VideoGenerationForm() {
         return () => {
             window.clearTimeout(timeout);
         };
-    }, [activeWorkspaceId, currentModel?.id, galleryReferenceQuery, isGalleryReferencePickerOpen, loadGalleryReferencePage]);
+    }, [activeWorkspaceId, currentModel?.id, hasImageInput, galleryReferenceQuery, isGalleryReferencePickerOpen, loadGalleryReferencePage]);
 
     useEffect(() => {
         if (!isGalleryReferencePickerOpen || galleryReferenceVirtualRows.length === 0 || galleryReferenceTotalCount === 0) return;
@@ -1815,11 +1816,11 @@ export default function VideoGenerationForm() {
 
             <form onSubmit={handleSubmit} className="space-y-4" role="form">
                 {/* Image Input (Conditional) */}
-                {isInputVisible(currentModel, 'image', parameterValues) && (
+                {hasImageInput && (
                     <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
                             <Label className="text-xs text-muted-foreground font-medium">{t('generationForm.imageReference')}</Label>
-                            {currentModel.id === 'wan-animate' ? (
+                            {hasImageInput ? (
                                 <Button
                                     type="button"
                                     variant="outline"
@@ -1881,7 +1882,7 @@ export default function VideoGenerationForm() {
                                         <Upload className="h-3.5 w-3.5" />
                                         Upload
                                     </Button>
-                                    {currentModel.id === 'wan-animate' ? (
+                                    {hasImageInput ? (
                                         <Button
                                             type="button"
                                             variant="outline"
@@ -1908,7 +1909,7 @@ export default function VideoGenerationForm() {
                                 <span className="block text-xs text-muted-foreground">
                                     {isDragOverImage ? t('generationForm.dropImageHere') : t('generationForm.clickOrDropImage')}
                                 </span>
-                                {currentModel.id === 'wan-animate' ? (
+                                {hasImageInput ? (
                                     <div className="mt-4 flex items-center justify-center gap-2">
                                         <Button
                                             type="button"
@@ -2581,7 +2582,7 @@ export default function VideoGenerationForm() {
                 <DialogContent className="flex max-h-[86dvh] flex-col overflow-hidden p-0 sm:max-w-3xl">
                     <DialogHeader className="border-b px-4 py-4">
                         <DialogTitle>Choose reference image</DialogTitle>
-                        <DialogDescription>Select an image from Gallery for Wan Animate.</DialogDescription>
+                        <DialogDescription>Select a starting or reference image from this workspace’s Gallery.</DialogDescription>
                     </DialogHeader>
                     <div className="space-y-3 px-4 py-4">
                         <Input
