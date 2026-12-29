@@ -158,7 +158,7 @@ export const limits = () => ({
   uploadsPerMinute: 10,
   maxPageSize: 50,
   maxDeleteBatchItems,
-  activeBatches: boundedEnv("ENGUI_MCP_MAX_BATCHES", 2, 1, 10),
+  activeBatches: boundedEnv("ENGUI_MCP_MAX_BATCHES", 2, 1, 50),
   preparePerMinute: boundedEnv("ENGUI_MCP_PREPARE_PER_MINUTE", 10, 1, 120),
   callsPerMinute: boundedEnv("ENGUI_MCP_CALLS_PER_MINUTE", 120, 1, 1000),
 });

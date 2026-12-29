@@ -169,10 +169,10 @@ async function jobRoute(f: Awaited<ReturnType<typeof fixture>>, jobId:string, ac
   return {status:response.status,body:await response.json()};
 }
 describe("workspace-bound MCP integration", () => {
-  it("official SDK initializes and discovers 41 strict typed tools without an agent connection", async () => {
+  it("official SDK initializes and discovers all strict typed tools without an agent connection", async () => {
     const f = await fixture();
     const list = await f.client.listTools();
-    expect(list.tools).toHaveLength(42);
+    expect(list.tools).toHaveLength(Object.keys(inputSchemas).length);
     expect(
       list.tools.every(
         (t) => t.inputSchema.additionalProperties === false && t.outputSchema,
@@ -180,7 +180,7 @@ describe("workspace-bound MCP integration", () => {
     ).toBe(true);
     const c = await f.call("engui_get_context");
     expect(c.limits.maxVariants).toBe(3);
-    expect(c.operations).toHaveLength(42);
+    expect(c.operations).toHaveLength(Object.keys(inputSchemas).length);
     await f.client.close();
   });
   it("rejects invalid, missing, revoked and swapped-scope credentials and wrong hosts", async () => {
@@ -1239,4 +1239,41 @@ describe("workspace-bound MCP integration", () => {
     } finally { providerAdapter.submit = original; }
   });
 
+});
+
+
+describe("configured active batch capacity", () => {
+  it("accepts 50 active batches, rejects the 51st, preserves replay and frees a terminal slot per workspace", async () => {
+    vi.stubEnv("ENGUI_MCP_MAX_BATCHES", "50");
+    const f = await fixture();
+    const other = await fixture();
+    const submit = vi.spyOn(providerAdapter, "submit");
+    try {
+      expect((await f.call("engui_get_context")).limits.activeBatches).toBe(50);
+      const accepted = [];
+      for (let index = 0; index < 50; index += 1) {
+        const p = await plan(f, { variantCount: 1 });
+        const batch = await start(f, p);
+        expect(batch.accepted).toBe(true);
+        accepted.push({ plan: p, batch });
+      }
+      const next = await plan(f, { variantCount: 1 });
+      await expect(start(f, next)).rejects.toMatchObject({ code: "RATE_LIMITED" });
+      expect((await start(f, accepted[0].plan)).batchId).toBe(accepted[0].batch.batchId);
+      expect((await start(other, await plan(other, { variantCount: 1 }))).accepted).toBe(true);
+      await f.call("engui_cancel_batch", {
+        batchId: accepted[0].batch.batchId,
+        requestKey: randomUUID(),
+      });
+      expect((await start(f, next)).accepted).toBe(true);
+      expect(await scope(f.ws.id, async () => await prisma.mcpGenerationBatch.count({
+        where: { variants: { some: { state: { notIn: ["succeeded", "failed", "cancelled", "abandoned"] } } } },
+      }))).toBe(50);
+      expect(submit).not.toHaveBeenCalled();
+    } finally {
+      await f.client.close();
+      await other.client.close();
+      vi.unstubAllEnvs();
+    }
+  }, 60000);
 });

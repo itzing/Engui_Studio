@@ -41,7 +41,7 @@ The bounded adapters are Krea2 and Z-Image text/image-to-image and Qwen one/two-
 
 ## Limits and retention
 
-Defaults: three variants, two active batches per workspace, one dispatch lane per workspace, two references, 25 MiB/source, 40 million decoded pixels, 128 KiB/request, 20/default and 50/max list page size. Preparation/start share 10 calls/minute/credential; other tools allow 120/minute. Effective limits are returned by get_context. Optional bounded overrides: `ENGUI_MCP_MAX_BATCHES`, `ENGUI_MCP_PREPARE_PER_MINUTE`, `ENGUI_MCP_CALLS_PER_MINUTE`.
+Defaults: three variants, two active batches per workspace, one dispatch lane per workspace, two references, 25 MiB/source, 40 million decoded pixels, 128 KiB/request, 20/default and 50/max list page size. Preparation/start share 10 calls/minute/credential; other tools allow 120/minute. Effective limits are returned by get_context. Optional bounded overrides: `ENGUI_MCP_MAX_BATCHES` (1–50; this deployment uses 50 via `ops/systemd/engui-studio-mcp-limits.conf`), `ENGUI_MCP_PREPARE_PER_MINUTE`, `ENGUI_MCP_CALLS_PER_MINUTE`.
 
 Plans expire after 24 hours if not started. Durable operation receipts are not automatically pruned. An explicitly retired receipt remains a tombstone and cannot create new work. Short-lived rate-limit counters are pruned by the worker. General audit logs contain public identifiers/status/duration, not prompts, secrets or image bytes; scoped plans hold canonical provenance. Prisma automatic query-error logging is disabled to avoid echoing persisted input snapshots.
 
