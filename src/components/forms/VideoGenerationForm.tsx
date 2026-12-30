@@ -8,6 +8,7 @@ import { useWorkspaceFetch } from '@/lib/workspaces/useWorkspaceFetch';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useStudio } from '@/lib/context/StudioContext';
+import MobileGalleryTagSearch from '@/components/mobile/gallery/MobileGalleryTagSearch';
 import { getModelsByType, getModelById, isInputVisible } from '@/lib/models/modelConfig';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -129,7 +130,7 @@ export default function VideoGenerationForm() {
     const [isGalleryReferencePickerOpen, setIsGalleryReferencePickerOpen] = useState(false);
     const [galleryReferencePages, setGalleryReferencePages] = useState<Record<number, LoadedGalleryReferencePage>>({});
     const [galleryReferenceTotalCount, setGalleryReferenceTotalCount] = useState(0);
-    const [galleryReferenceQuery, setGalleryReferenceQuery] = useState('');
+    const [galleryReferenceTagQuery, setGalleryReferenceTagQuery] = useState('');
     const [isGalleryReferenceLoading, setIsGalleryReferenceLoading] = useState(false);
     const [galleryReferenceError, setGalleryReferenceError] = useState<string | null>(null);
     const [selectingGalleryReferenceId, setSelectingGalleryReferenceId] = useState<string | null>(null);
@@ -147,7 +148,7 @@ export default function VideoGenerationForm() {
     const imageInputRef = useRef<HTMLInputElement>(null);
     const sourceImagePromptCacheRef = useRef<{ key: string; prompt: string } | null>(null);
     const galleryReferenceScrollRef = useRef<HTMLDivElement>(null);
-    const galleryReferenceLoadingPagesRef = useRef<Set<number>>(new Set());
+    const galleryReferenceLoadingPagesRef = useRef<Set<string>>(new Set());
     const galleryReferenceGenerationRef = useRef(0);
     const lastSavedVideoDraftJsonRef = useRef<string | null>(null);
     const latestVideoDraftRef = useRef<{
@@ -662,9 +663,11 @@ export default function VideoGenerationForm() {
         pageNumber: number,
         options?: { generation?: number; initial?: boolean },
     ) => {
-        if (!activeWorkspaceId || pageNumber < 1 || galleryReferenceLoadingPagesRef.current.has(pageNumber)) return;
+        const generation = options?.generation ?? galleryReferenceGenerationRef.current;
+        const pageKey = `${generation}:${pageNumber}`;
+        if (!activeWorkspaceId || pageNumber < 1 || generation !== galleryReferenceGenerationRef.current || galleryReferenceLoadingPagesRef.current.has(pageKey)) return;
 
-        galleryReferenceLoadingPagesRef.current.add(pageNumber);
+        galleryReferenceLoadingPagesRef.current.add(pageKey);
         if (options?.initial) {
             setIsGalleryReferenceLoading(true);
         }
@@ -680,28 +683,26 @@ export default function VideoGenerationForm() {
                 limit: String(GALLERY_REFERENCE_PAGE_SIZE),
                 includeTrashed: 'false',
             });
-            if (galleryReferenceQuery.trim()) {
-                search.set('q', galleryReferenceQuery.trim());
-            }
-            const response = await fetch(`/api/gallery/assets?${search.toString()}`, { cache: 'no-store' });
+            if (galleryReferenceTagQuery.trim()) search.set('q', galleryReferenceTagQuery.trim());
+            const response = await fetch(`/api/mobile/visual-gallery?${search.toString()}`, { cache: 'no-store' });
             const data = await response.json() as GalleryReferencePageResponse;
             if (!response.ok || !data.success || !Array.isArray(data.assets) || !data.pagination) {
                 throw new Error(data.error || 'Failed to load Gallery images');
             }
-            if (typeof options?.generation !== 'number' || options.generation === galleryReferenceGenerationRef.current) {
+            if (generation === galleryReferenceGenerationRef.current) {
                 mergeGalleryReferencePage(data);
             }
         } catch (error) {
-            if (typeof options?.generation !== 'number' || options.generation === galleryReferenceGenerationRef.current) {
+            if (generation === galleryReferenceGenerationRef.current) {
                 setGalleryReferenceError(error instanceof Error ? error.message : 'Failed to load Gallery images');
             }
         } finally {
-            galleryReferenceLoadingPagesRef.current.delete(pageNumber);
-            if (options?.initial && (typeof options.generation !== 'number' || options.generation === galleryReferenceGenerationRef.current)) {
+            galleryReferenceLoadingPagesRef.current.delete(pageKey);
+            if (options?.initial && (generation === galleryReferenceGenerationRef.current)) {
                 setIsGalleryReferenceLoading(false);
             }
         }
-    }, [activeWorkspaceId, galleryReferenceQuery, mergeGalleryReferencePage]);
+    }, [activeWorkspaceId, galleryReferenceTagQuery, mergeGalleryReferencePage]);
 
     useEffect(() => {
         if (!isGalleryReferencePickerOpen || !hasImageInput) return;
@@ -709,11 +710,16 @@ export default function VideoGenerationForm() {
         const generation = galleryReferenceGenerationRef.current + 1;
         galleryReferenceGenerationRef.current = generation;
         galleryReferenceLoadingPagesRef.current.clear();
+        setGalleryReferencePages({});
+        setGalleryReferenceTotalCount(0);
+        setIsGalleryReferenceLoading(true);
+        if (galleryReferenceScrollRef.current) galleryReferenceScrollRef.current.scrollTop = 0;
         const timeout = window.setTimeout(async () => {
             if (!activeWorkspaceId) {
                 setGalleryReferencePages({});
                 setGalleryReferenceTotalCount(0);
                 setGalleryReferenceError('Select a workspace before choosing from Gallery.');
+                setIsGalleryReferenceLoading(false);
                 return;
             }
 
@@ -725,8 +731,9 @@ export default function VideoGenerationForm() {
 
         return () => {
             window.clearTimeout(timeout);
+            if (galleryReferenceGenerationRef.current === generation) galleryReferenceGenerationRef.current += 1;
         };
-    }, [activeWorkspaceId, currentModel?.id, hasImageInput, galleryReferenceQuery, isGalleryReferencePickerOpen, loadGalleryReferencePage]);
+    }, [activeWorkspaceId, currentModel?.id, hasImageInput, galleryReferenceTagQuery, isGalleryReferencePickerOpen, loadGalleryReferencePage]);
 
     useEffect(() => {
         if (!isGalleryReferencePickerOpen || galleryReferenceVirtualRows.length === 0 || galleryReferenceTotalCount === 0) return;
@@ -1129,7 +1136,16 @@ export default function VideoGenerationForm() {
         if (selectingGalleryReferenceId) return;
         setSelectingGalleryReferenceId(asset.id);
         setMessage(null);
+        const generation = galleryReferenceGenerationRef.current;
         try {
+            // Indexed lists omit source prompts; hydrate only the chosen image.
+            const detailsResponse = await fetch(`/api/gallery/assets/${encodeURIComponent(asset.id)}`, { cache: 'no-store' });
+            const details = await detailsResponse.json();
+            if (!detailsResponse.ok || !details.success || details.asset?.id !== asset.id || details.asset?.workspaceId !== activeWorkspaceId || details.asset?.type !== 'image' || details.asset?.trashed || typeof details.asset?.originalUrl !== 'string') {
+                throw new Error('Failed to load selected Gallery image details');
+            }
+            asset = details.asset as GalleryReferenceAsset;
+            if (generation !== galleryReferenceGenerationRef.current) return;
             const imageUrl = asset.originalUrl;
             const response = await fetch(imageUrl, { cache: 'no-store' });
             if (!response.ok) {
@@ -1137,6 +1153,7 @@ export default function VideoGenerationForm() {
             }
             const blob = await response.blob();
             const file = new File([blob], buildGalleryReferenceFileName(asset, blob), { type: blob.type || 'image/png' });
+            if (generation !== galleryReferenceGenerationRef.current) return;
             markVideoDraftUserEdit();
             setImageFile(file);
             setImagePreviewUrl(imageUrl);
@@ -1154,7 +1171,7 @@ export default function VideoGenerationForm() {
             }));
             setIsGalleryReferencePickerOpen(false);
         } catch (error) {
-            setGalleryReferenceError(error instanceof Error ? error.message : 'Failed to select Gallery image');
+            if (generation === galleryReferenceGenerationRef.current) setGalleryReferenceError(error instanceof Error ? error.message : 'Failed to select Gallery image');
         } finally {
             setSelectingGalleryReferenceId(null);
         }
@@ -2585,12 +2602,9 @@ export default function VideoGenerationForm() {
                         <DialogDescription>Select a starting or reference image from this workspace’s Gallery.</DialogDescription>
                     </DialogHeader>
                     <div className="space-y-3 px-4 py-4">
-                        <Input
-                            value={galleryReferenceQuery}
-                            onChange={(event) => setGalleryReferenceQuery(event.target.value)}
-                            placeholder="Search Gallery images"
-                            aria-label="Search Gallery images"
-                        />
+                        <MobileGalleryTagSearch key={activeWorkspaceId || 'no-workspace'} workspaceId={activeWorkspaceId || null}
+                            value={galleryReferenceTagQuery} onSearch={setGalleryReferenceTagQuery}
+                            options={{ bucket: 'all', type: 'image', onlyTrashed: false }} />
                         {galleryReferenceError ? (
                             <div className="rounded-md bg-red-500/10 px-3 py-2 text-sm text-red-400">{galleryReferenceError}</div>
                         ) : null}

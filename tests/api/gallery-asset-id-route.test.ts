@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockPrisma } = vi.hoisted(() => ({
   mockPrisma: {
+    workspace: { findUnique: vi.fn(async () => ({ id: 'ws-1', userId: 'user-with-settings', lifecycle: 'active', revision: 0 })) },
     galleryAsset: {
       findUnique: vi.fn(),
     },
@@ -35,12 +36,12 @@ describe('GET /api/gallery/assets/[id]', () => {
       sourceOutputId: 'output-1',
       derivativeStatus: 'completed',
       enrichmentStatus: 'completed',
-      generationSnapshot: JSON.stringify({ prompt: 'cinematic portrait', seed: '48392', modelId: 'flux-krea' }),
+      generationSnapshot: JSON.stringify({ prompt: 'cinematic portrait', seed: '48392', randomizeSeed: 'true', modelId: 'flux-krea' }),
       addedToGalleryAt: new Date('2026-04-20T10:00:00Z'),
       updatedAt: new Date('2026-04-20T10:05:00Z'),
     });
 
-    const response = await GET(new Request('http://localhost/api/gallery/assets/asset-1') as any, {
+    const response = await GET(new Request('http://localhost/api/gallery/assets/asset-1', { headers: { 'x-workspace-id': 'ws-1' } }) as any, {
       params: Promise.resolve({ id: 'asset-1' }),
     });
     const json = await response.json();
@@ -52,6 +53,7 @@ describe('GET /api/gallery/assets/[id]', () => {
       prompt: 'cinematic portrait',
       modelId: 'flux-krea',
       seed: 48392,
+      randomizeSeed: true,
       userTags: ['portrait'],
       autoTags: ['studio'],
       sourceJobId: 'job-1',
@@ -84,7 +86,7 @@ describe('GET /api/gallery/assets/[id]', () => {
       updatedAt: new Date('2026-04-20T10:05:00Z'),
     });
 
-    const response = await GET(new Request('http://localhost/api/gallery/assets/asset-1') as any, {
+    const response = await GET(new Request('http://localhost/api/gallery/assets/asset-1', { headers: { 'x-workspace-id': 'ws-1' } }) as any, {
       params: Promise.resolve({ id: 'asset-1' }),
     });
     const json = await response.json();
@@ -130,7 +132,7 @@ describe('GET /api/gallery/assets/[id]', () => {
       updatedAt: new Date('2026-04-20T10:05:00Z'),
     });
 
-    const response = await GET(new Request('http://localhost/api/gallery/assets/asset-1') as any, {
+    const response = await GET(new Request('http://localhost/api/gallery/assets/asset-1', { headers: { 'x-workspace-id': 'ws-1' } }) as any, {
       params: Promise.resolve({ id: 'asset-1' }),
     });
     const json = await response.json();

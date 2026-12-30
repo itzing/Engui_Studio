@@ -43,6 +43,7 @@ function toAssetResponse(asset: any, snapshot: Record<string, any>) {
     sourceImagePrompt: asset.type === 'video' ? sourcePromptVersions.originalPrompt || null : null,
     sourceImageResolvedPrompt: asset.type === 'video' ? sourcePromptVersions.resolvedPrompt : null,
     seed,
+    randomizeSeed: snapshot.randomizeSeed === true || snapshot.randomizeSeed === 'true' || snapshot.randomizeSeed === 1 || snapshot.randomizeSeed === '1',
     modelId: typeof snapshot.modelId === 'string' ? snapshot.modelId : null,
     ...mediaDimensions,
     hasSceneSnapshot: !!(snapshot.sceneSnapshot && typeof snapshot.sceneSnapshot === 'object' && snapshot.sceneSnapshot.templateId === 'scene_template_v2'),

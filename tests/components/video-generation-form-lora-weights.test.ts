@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CREATE_DRAFT_STATE_STORAGE_KEY } from '@/lib/create/createDraftSchema';
 import { chooseBrowserWorkspace, workspaceStorage } from '@/lib/workspaces/client';
@@ -950,7 +950,7 @@ describe('VideoGenerationForm WAN22 LoRA weight persistence', () => {
       if (url.includes('/api/prompt-wildcards?workspaceId=ws-1')) {
         return jsonResponse({ success: true, wildcards: [] });
       }
-      if (url.includes('/api/gallery/assets?')) {
+      if (url.includes('/api/gallery/assets?') || url.includes('/api/mobile/visual-gallery?')) {
         expect(url).toContain('type=image');
         expect(url).toContain('bucket=all');
         expect(url).toContain('workspaceId=ws-1');
@@ -964,15 +964,20 @@ describe('VideoGenerationForm WAN22 LoRA weight persistence', () => {
               originalUrl: '/generations/gallery/ws-1/ref.png',
               previewUrl: '/generations/gallery/ws-1/ref-preview.jpg',
               thumbnailUrl: '/generations/gallery/ws-1/ref-thumb.jpg',
-              prompt: 'gallery reference prompt',
+              prompt: null,
               modelId: 'z-image',
-              seed: 12345,
-              randomizeSeed: true,
               addedToGalleryAt: new Date().toISOString(),
             },
           ],
           pagination: { page: 1, limit: 48, totalCount: 1, hasNextPage: false, hasPrevPage: false },
         });
+      }
+      if (url === '/api/gallery/assets/gallery-ref-1') {
+        return jsonResponse({ success: true, asset: {
+          id: 'gallery-ref-1', workspaceId: 'ws-1', type: 'image', trashed: false,
+          originalUrl: '/generations/gallery/ws-1/ref.png', prompt: 'gallery reference prompt',
+          resolvedPrompt: 'resolved synthetic reference', modelId: 'z-image', seed: 12345, randomizeSeed: true,
+        } });
       }
       if (url === '/generations/gallery/ws-1/ref.png') {
         return blobResponse(new Blob(['gallery-image'], { type: 'image/png' }));
@@ -1022,7 +1027,7 @@ describe('VideoGenerationForm WAN22 LoRA weight persistence', () => {
       if (url.includes('/api/prompt-wildcards?workspaceId=ws-1')) {
         return jsonResponse({ success: true, wildcards: [] });
       }
-      if (url.includes('/api/gallery/assets?')) {
+      if (url.includes('/api/gallery/assets?') || url.includes('/api/mobile/visual-gallery?')) {
         const page = new URL(url, 'http://localhost').searchParams.get('page') || '1';
         requestedPages.push(page);
         const pageNumber = Number(page);
@@ -1330,4 +1335,80 @@ describe('VideoGenerationForm WAN22 LoRA weight persistence', () => {
     expect(visionRequestCount).toBe(1);
     expect(promptRequestCount).toBe(3);
   });
+  it('searches indexed image tags with scoped suggestions without a text mode without generating', async () => {
+    setWorkflowActiveModel('video', 'wan22');
+    const originalFetch = globalThis.fetch;
+    const requests: URL[] = [];
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost');
+      if (url.pathname === '/api/mobile/tag-feeds') {
+        requests.push(url);
+        expect(new Headers(init?.headers).get('x-workspace-id')).toBe('ws-1');
+        expect(Object.fromEntries(url.searchParams)).toMatchObject({ type: 'image', bucket: 'all', onlyTrashed: 'false' });
+        return jsonResponse({ success: true, tags: [{ name: 'blue_square' }] });
+      }
+      if (['/api/mobile/visual-gallery', '/api/gallery/assets'].includes(url.pathname)) {
+        requests.push(url);
+        return jsonResponse({ success: true, assets: [], pagination: { page: 1, limit: 48, totalCount: 0, hasNextPage: false, hasPrevPage: false } });
+      }
+      return originalFetch(input, init);
+    }));
+    render(React.createElement(VideoGenerationForm));
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose reference image from Gallery' }));
+    const dialog = within(screen.getByRole('dialog'));
+    const input = dialog.getByRole('combobox', { name: 'Search tags' });
+    fireEvent.focus(input); fireEvent.change(input, { target: { value: 'blu', selectionStart: 3 } });
+    fireEvent.click(await dialog.findByRole('option', { name: 'blue_square' }));
+    fireEvent.submit(dialog.getByRole('search'));
+    await waitFor(() => expect(requests.some(url => url.pathname === '/api/mobile/visual-gallery' && url.searchParams.get('q') === 'blue_square')).toBe(true));
+    expect(requests.some(url => url.pathname === '/api/mobile/tag-feeds' && url.searchParams.get('suggest') === 'blu' && url.searchParams.get('q') === '')).toBe(true);
+    expect(dialog.queryByRole('group', { name: 'Gallery search mode' })).toBeNull();
+    expect(dialog.queryByLabelText('Search Gallery images')).toBeNull();
+    expect(requests.some(url => url.pathname === '/api/gallery/assets')).toBe(false);
+    fireEvent.click(dialog.getByRole('button', { name: 'Clear search' }));
+    await waitFor(() => expect(requests.at(-1)?.pathname).toBe('/api/mobile/visual-gallery'));
+    await waitFor(() => expect(requests.at(-1)?.searchParams.has('q')).toBe(false));
+    expect(vi.mocked(globalThis.fetch).mock.calls.some(([url]) => String(url).includes('/api/generate'))).toBe(false);
+  });
+
+  it('ignores a delayed indexed response after changing the tag query', async () => {
+    setWorkflowActiveModel('video', 'wan22');
+    const originalFetch = globalThis.fetch;
+    let resolveOld!: (response: Response) => void;
+    const stale = new Promise<Response>(resolve => { resolveOld = resolve; });
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/api/mobile/visual-gallery?') && !new URL(url, 'http://localhost').searchParams.has('q')) return stale;
+      if (url.includes('/api/mobile/visual-gallery?')) return jsonResponse({ success: true, assets: [{ id: 'new-image', type: 'image', originalUrl: '/synthetic-new.png', addedToGalleryAt: new Date().toISOString() }], pagination: { page: 1, limit: 48, totalCount: 1, hasNextPage: false, hasPrevPage: false } });
+      return originalFetch(input, init);
+    });
+    vi.stubGlobal('fetch', fetchMock); render(React.createElement(VideoGenerationForm));
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose reference image from Gallery' }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/mobile/visual-gallery?'))).toBe(true));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByRole('combobox', { name: 'Search tags' }), { target: { value: 'blue_square' } });
+    fireEvent.submit(dialog.getByRole('search'));
+    await screen.findByRole('button', { name: 'Use Gallery image new-image' });
+    await act(async () => { resolveOld(await jsonResponse({ success: true, assets: [{ id: 'old-image', type: 'image', originalUrl: '/synthetic-old.png' }], pagination: { page: 1, limit: 48, totalCount: 1, hasNextPage: false, hasPrevPage: false } })); });
+    expect(screen.queryByRole('button', { name: 'Use Gallery image old-image' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Use Gallery image new-image' })).toBeTruthy();
+  });
+
+  it('does not use a selected indexed image if its detail workspace does not match', async () => {
+    setWorkflowActiveModel('video', 'wan22');
+    const originalFetch = globalThis.fetch;
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/api/mobile/visual-gallery?')) return jsonResponse({ success: true, assets: [{ id: 'fixture-image', type: 'image', originalUrl: '/synthetic-original.png', addedToGalleryAt: new Date().toISOString() }], pagination: { page: 1, limit: 48, totalCount: 1, hasNextPage: false, hasPrevPage: false } });
+      if (url === '/api/gallery/assets/fixture-image') return jsonResponse({ success: true, asset: { id: 'fixture-image', workspaceId: 'another-workspace', type: 'image', originalUrl: '/synthetic-original.png' } });
+      return originalFetch(input, init);
+    });
+    vi.stubGlobal('fetch', fetchMock); render(React.createElement(VideoGenerationForm));
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose reference image from Gallery' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use Gallery image fixture-image' }));
+    await screen.findByText('Failed to load selected Gallery image details');
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === '/synthetic-original.png')).toBe(false);
+    expect(screen.queryByAltText('Reference')).toBeNull();
+  });
+
 });
