@@ -1,6 +1,6 @@
 'use client';
 import { ltx25ValidationError } from '@/lib/models/ltx25';
-import { LTX25_SELECTOR_FILES, ltx25GenerationSettings } from '@/lib/models/ltx25Loras';
+import { LTX25_SELECTOR_FILES, ltx25GenerationSettings, parseLtx25LoraWeightInput } from '@/lib/models/ltx25Loras';
 import { workspaceStorage } from '@/lib/workspaces/client';
 
 import { workspaceFetch as fetch } from '@/lib/workspaces/client';
@@ -2596,6 +2596,25 @@ export default function VideoGenerationForm() {
                                                 className="h-8 text-sm"
                                                 onChange={(e) => handleParameterChange(param.name, e.target.value)}
                                             />
+                                        ) : currentModel.id === 'ltx25' && /^ltxLoraWeight[12]$/.test(param.name) ? (
+                                            <>
+                                                <Input
+                                                    type="text"
+                                                    inputMode="decimal"
+                                                    name={param.name}
+                                                    aria-label={param.label}
+                                                    aria-invalid={!!parseLtx25LoraWeightInput(parameterValues[param.name] ?? param.default).error}
+                                                    aria-describedby={`${param.name}-error`}
+                                                    value={parameterValues[param.name] ?? param.default}
+                                                    className="h-8 text-sm"
+                                                    onChange={(e) => handleParameterChange(param.name, e.target.value)}
+                                                />
+                                                {parseLtx25LoraWeightInput(parameterValues[param.name] ?? param.default).error && (
+                                                    <div id={`${param.name}-error`} className="text-xs text-destructive">
+                                                        {parseLtx25LoraWeightInput(parameterValues[param.name] ?? param.default).error}
+                                                    </div>
+                                                )}
+                                            </>
                                         ) : param.control === 'slider' ? (
                                             <div className="space-y-2">
                                                 <div className="flex items-center gap-3">

@@ -22,3 +22,17 @@ it('hydrates valid choices and clears unavailable baked IDs with linked weight',
  expect(sanitizeHydratedLoraParameterValues('ltx25',values,paths).changed).toBe(false);
  expect(sanitizeHydratedLoraParameterValues('ltx25',{...values,ltxLora2:'retired',ltxLoraWeight2:3},paths).parameterValues).toMatchObject({ltxLora1:'synthp',ltxLoraWeight1:0.75,ltxLora2:'',ltxLoraWeight2:1});
 });
+
+it.each(['0.6', '0,6', '.6', ',6', ' 0.6 '])('normalizes decimal UI draft %j to an exact numeric adapter weight', weight => {
+ const settings = ltx25GenerationSettings({...base, ltxLora1: 'synthp', ltxLoraWeight1: weight});
+ expect(settings).toMatchObject({loras: [{id: 'synthp', weight: 0.6}]});
+ expect(ltx25ValidationError('A cube moves', settings)).toBeNull();
+});
+it.each(['-0.6', '-0,6', '-.6'])('preserves the sign of decimal UI draft %j', weight => {
+ const settings = ltx25GenerationSettings({...base, ltxLora1: 'synthp', ltxLoraWeight1: weight});
+ expect(settings).toMatchObject({loras: [{id: 'synthp', weight: -0.6}]});
+ expect(ltx25ValidationError('A cube moves', settings)).toBeNull();
+});
+it.each(['.', '-', '-.', ',', ' ', '0,6.1', '0.6junk', '11', '-11'])('does not submit unfinished, malformed or out-of-range weight %j', weight => {
+ expect(ltx25ValidationError('A cube moves', ltx25GenerationSettings({...base, ltxLora1: 'synthp', ltxLoraWeight1: weight}))).toBeTruthy();
+});

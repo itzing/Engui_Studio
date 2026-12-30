@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LORA_WEIGHT_MIN, LORA_WEIGHT_MAX } from '@/lib/lora/loraWeightInput';
+import { LORA_WEIGHT_MIN, LORA_WEIGHT_MAX, parseLoraWeightInput } from '@/lib/lora/loraWeightInput';
 
 // Immutable baked assets, not workspace/S3 LoRAs. IDs are the wire contract.
 export const LTX25_LORAS = [
@@ -14,11 +14,16 @@ export const LTX25_SELECTOR_FILES = LTX25_LORAS.map(lora => ({
     ...lora, baked: true, s3Path: lora.id, s3Url: '', extension: 'safetensors', uploadedAt: '', baseModel: 'ltx25', targetOverride: 'video',
 }));
 
+// Keep editing drafts as text; normalize either decimal separator only for validation/submission.
+export function parseLtx25LoraWeightInput(value: unknown) {
+    return parseLoraWeightInput(typeof value === 'string' ? value.replace(',', '.') : value);
+}
+
 export function ltx25GenerationSettings(values: Record<string, unknown>) {
     const generation = Object.fromEntries(['width', 'height', 'seed', 'length', 'frame_rate'].map(key => [key, Number(values[key])]));
     const loras = [1, 2].filter(i => values[`ltxLora${i}`] !== undefined && values[`ltxLora${i}`] !== '').map(i => ({
         id: values[`ltxLora${i}`],
-        weight: values[`ltxLoraWeight${i}`] === '' || values[`ltxLoraWeight${i}`] === null ? NaN : Number(values[`ltxLoraWeight${i}`] ?? 1),
+        weight: parseLtx25LoraWeightInput(values[`ltxLoraWeight${i}`] === undefined ? 1 : values[`ltxLoraWeight${i}`]).value ?? NaN,
     }));
     return { ...generation, ...(loras.length ? { loras } : {}) };
 }
