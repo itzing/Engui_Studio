@@ -89,6 +89,7 @@ vi.mock('@tanstack/react-virtual', () => ({
 }));
 
 import VideoGenerationForm from '@/components/forms/VideoGenerationForm';
+import { readGalleryReferencePosition, writeGalleryReferencePosition } from '@/lib/create/galleryReferencePosition';
 import { persistCreateReuseDraft } from '@/lib/create/persistCreateReuseDraft';
 import { getWorkflowDraft, saveWorkflowDraft, setWorkflowActiveModel } from '@/lib/createDrafts';
 import { getModelById } from '@/lib/models/modelConfig';
@@ -1409,6 +1410,48 @@ describe('VideoGenerationForm WAN22 LoRA weight persistence', () => {
     await screen.findByText('Failed to load selected Gallery image details');
     expect(fetchMock.mock.calls.some(([url]) => String(url) === '/synthetic-original.png')).toBe(false);
     expect(screen.queryByAltText('Reference')).toBeNull();
+  });
+
+  it('restores the latest query and selected asset, but an identical explicit search clears the anchor', async () => {
+    setWorkflowActiveModel('video', 'wan22');
+    writeGalleryReferencePosition('ws-1', { version: 1, query: 'blue_square', assetId: 'saved-image', viewportOffset: 50 });
+    const originalFetch = globalThis.fetch;
+    const requests: URL[] = [];
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost');
+      if (url.pathname === '/api/mobile/visual-gallery') {
+        requests.push(url);
+        return jsonResponse({ success: true, assets: [{ id: 'saved-image', type: 'image', originalUrl: '/synthetic.png', addedToGalleryAt: new Date().toISOString() }], pagination: { page: 1, limit: 48, totalCount: 1, hasNextPage: false, hasPrevPage: false }, ...(url.searchParams.has('focusAssetId') ? { focus: { assetId: 'saved-image', found: true, absoluteIndex: 0 } } : {}) });
+      }
+      return originalFetch(input, init);
+    }));
+    render(React.createElement(VideoGenerationForm));
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose reference image from Gallery' }));
+    await screen.findByRole('button', { name: 'Use Gallery image saved-image' });
+    const dialog = within(screen.getByRole('dialog'));
+    expect((dialog.getByRole('combobox') as HTMLInputElement).value).toBe('blue_square');
+    expect(requests[0].searchParams.get('focusAssetId')).toBe('saved-image');
+    fireEvent.submit(dialog.getByRole('search'));
+    await waitFor(() => expect(requests.length).toBeGreaterThan(1));
+    expect(requests.at(-1)?.searchParams.has('focusAssetId')).toBe(false);
+    expect(readGalleryReferencePosition('ws-1').assetId).toBeNull();
+    expect(readGalleryReferencePosition('ws-1').query).toBe('blue_square');
+  });
+
+  it('forgets a missing selection anchor without discarding the latest tag query', async () => {
+    setWorkflowActiveModel('video', 'wan22');
+    writeGalleryReferencePosition('ws-1', { version: 1, query: 'blue_square', assetId: 'removed-image', viewportOffset: 20 });
+    const originalFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/api/mobile/visual-gallery?')) return jsonResponse({ success: true, assets: [], pagination: { page: 1, limit: 48, totalCount: 0, hasNextPage: false, hasPrevPage: false }, focus: { assetId: 'removed-image', found: false, absoluteIndex: null } });
+      return originalFetch(input, init);
+    }));
+    render(React.createElement(VideoGenerationForm));
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose reference image from Gallery' }));
+    await screen.findByText('No Gallery images found.');
+    expect(readGalleryReferencePosition('ws-1').assetId).toBeNull();
+    expect(readGalleryReferencePosition('ws-1').query).toBe('blue_square');
   });
 
 });

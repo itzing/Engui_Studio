@@ -9,6 +9,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useStudio } from '@/lib/context/StudioContext';
 import MobileGalleryTagSearch from '@/components/mobile/gallery/MobileGalleryTagSearch';
+import { galleryPositionScrollOffset } from '@/lib/mobile/galleryPosition';
+import { emptyGalleryReferencePosition, readGalleryReferencePosition, writeGalleryReferencePosition } from '@/lib/create/galleryReferencePosition';
 import { getModelsByType, getModelById, isInputVisible } from '@/lib/models/modelConfig';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -74,6 +76,7 @@ type GalleryReferencePageResponse = {
         hasPrevPage: boolean;
     };
     error?: string;
+    focus?: { assetId: string; found: boolean; absoluteIndex: number | null };
 };
 
 type LoadedGalleryReferencePage = {
@@ -131,6 +134,9 @@ export default function VideoGenerationForm() {
     const [galleryReferencePages, setGalleryReferencePages] = useState<Record<number, LoadedGalleryReferencePage>>({});
     const [galleryReferenceTotalCount, setGalleryReferenceTotalCount] = useState(0);
     const [galleryReferenceTagQuery, setGalleryReferenceTagQuery] = useState('');
+    const [galleryReferenceSearchRevision, setGalleryReferenceSearchRevision] = useState(0);
+    const galleryReferencePositionRef = useRef(emptyGalleryReferencePosition());
+    const [galleryReferenceRestore, setGalleryReferenceRestore] = useState<{ generation: number; index: number; viewportOffset: number } | null>(null);
     const [isGalleryReferenceLoading, setIsGalleryReferenceLoading] = useState(false);
     const [galleryReferenceError, setGalleryReferenceError] = useState<string | null>(null);
     const [selectingGalleryReferenceId, setSelectingGalleryReferenceId] = useState<string | null>(null);
@@ -620,12 +626,38 @@ export default function VideoGenerationForm() {
         return next;
     }, [galleryReferencePages]);
     const galleryReferenceRowVirtualizer = useVirtualizer({
+        enabled: isGalleryReferencePickerOpen && !isGalleryReferenceLoading,
         count: galleryReferenceRowCount,
         getScrollElement: () => galleryReferenceScrollRef.current,
         estimateSize: () => galleryReferenceRowSize,
         overscan: 6,
     });
     const galleryReferenceVirtualRows = galleryReferenceRowVirtualizer.getVirtualItems();
+
+    useEffect(() => {
+        galleryReferencePositionRef.current = readGalleryReferencePosition(activeWorkspaceId || null);
+        setGalleryReferenceTagQuery(galleryReferencePositionRef.current.query);
+    }, [activeWorkspaceId]);
+
+    const handleGalleryReferenceSearch = (query: string) => {
+        const position = emptyGalleryReferencePosition(query);
+        galleryReferencePositionRef.current = position;
+        writeGalleryReferencePosition(activeWorkspaceId || null, position);
+        setGalleryReferenceTagQuery(position.query);
+        // Explicit searches reset the list even when the submitted tags are unchanged.
+        setGalleryReferenceSearchRevision((revision) => revision + 1);
+    };
+
+    useEffect(() => {
+        if (!galleryReferenceRestore || !isGalleryReferencePickerOpen || isGalleryReferenceLoading
+            || galleryReferenceRestore.generation !== galleryReferenceGenerationRef.current) return;
+        const container = galleryReferenceScrollRef.current;
+        if (!container) return;
+        container.scrollTop = galleryPositionScrollOffset(galleryReferenceRestore.index,
+            galleryReferenceColumnCount, galleryReferenceRowSize, container.clientHeight, galleryReferenceRestore.viewportOffset);
+        setGalleryReferenceRestore(null);
+    }, [galleryReferenceRestore, isGalleryReferencePickerOpen, isGalleryReferenceLoading, galleryReferenceColumnCount, galleryReferenceRowSize]);
+
 
     if (hasRestoredDraftRef.current && isVideoDraftHydrated) {
         const draftModelId = videoSelectedModel || DEFAULT_VIDEO_MODEL;
@@ -684,6 +716,9 @@ export default function VideoGenerationForm() {
                 includeTrashed: 'false',
             });
             if (galleryReferenceTagQuery.trim()) search.set('q', galleryReferenceTagQuery.trim());
+            const position = galleryReferencePositionRef.current;
+            const focusAssetId = options?.initial && position.query === galleryReferenceTagQuery.trim() ? position.assetId : null;
+            if (focusAssetId) search.set('focusAssetId', focusAssetId);
             const response = await fetch(`/api/mobile/visual-gallery?${search.toString()}`, { cache: 'no-store' });
             const data = await response.json() as GalleryReferencePageResponse;
             if (!response.ok || !data.success || !Array.isArray(data.assets) || !data.pagination) {
@@ -691,6 +726,15 @@ export default function VideoGenerationForm() {
             }
             if (generation === galleryReferenceGenerationRef.current) {
                 mergeGalleryReferencePage(data);
+                if (focusAssetId && data.focus?.assetId === focusAssetId) {
+                    if (data.focus.found && Number.isInteger(data.focus.absoluteIndex) && data.focus.absoluteIndex! >= 0 && data.focus.absoluteIndex! < data.pagination.totalCount) {
+                        setGalleryReferenceRestore({ generation, index: data.focus.absoluteIndex!, viewportOffset: position.viewportOffset });
+                    } else if (!data.focus.found) {
+                        // A deleted or no-longer-matching image returns to the first results.
+                        galleryReferencePositionRef.current = emptyGalleryReferencePosition(galleryReferenceTagQuery);
+                        writeGalleryReferencePosition(activeWorkspaceId, galleryReferencePositionRef.current);
+                    }
+                }
             }
         } catch (error) {
             if (generation === galleryReferenceGenerationRef.current) {
@@ -713,6 +757,7 @@ export default function VideoGenerationForm() {
         setGalleryReferencePages({});
         setGalleryReferenceTotalCount(0);
         setIsGalleryReferenceLoading(true);
+        setGalleryReferenceRestore(null);
         if (galleryReferenceScrollRef.current) galleryReferenceScrollRef.current.scrollTop = 0;
         const timeout = window.setTimeout(async () => {
             if (!activeWorkspaceId) {
@@ -733,10 +778,10 @@ export default function VideoGenerationForm() {
             window.clearTimeout(timeout);
             if (galleryReferenceGenerationRef.current === generation) galleryReferenceGenerationRef.current += 1;
         };
-    }, [activeWorkspaceId, currentModel?.id, hasImageInput, galleryReferenceTagQuery, isGalleryReferencePickerOpen, loadGalleryReferencePage]);
+    }, [activeWorkspaceId, currentModel?.id, hasImageInput, galleryReferenceTagQuery, galleryReferenceSearchRevision, isGalleryReferencePickerOpen, loadGalleryReferencePage]);
 
     useEffect(() => {
-        if (!isGalleryReferencePickerOpen || galleryReferenceVirtualRows.length === 0 || galleryReferenceTotalCount === 0) return;
+        if (!isGalleryReferencePickerOpen || isGalleryReferenceLoading || galleryReferenceRestore || galleryReferenceVirtualRows.length === 0 || galleryReferenceTotalCount === 0) return;
 
         const firstRow = galleryReferenceVirtualRows[0]?.index ?? 0;
         const lastRow = galleryReferenceVirtualRows[galleryReferenceVirtualRows.length - 1]?.index ?? firstRow;
@@ -758,6 +803,8 @@ export default function VideoGenerationForm() {
         galleryReferencePages,
         galleryReferenceTotalCount,
         galleryReferenceVirtualRows,
+        galleryReferenceRestore,
+        isGalleryReferenceLoading,
         isGalleryReferencePickerOpen,
         loadGalleryReferencePage,
     ]);
@@ -1132,7 +1179,7 @@ export default function VideoGenerationForm() {
         imageInputRef.current?.click();
     };
 
-    const handleSelectGalleryReference = async (asset: GalleryReferenceAsset) => {
+    const handleSelectGalleryReference = async (asset: GalleryReferenceAsset, viewportOffset: number) => {
         if (selectingGalleryReferenceId) return;
         setSelectingGalleryReferenceId(asset.id);
         setMessage(null);
@@ -1169,6 +1216,8 @@ export default function VideoGenerationForm() {
                     imageInputPath: imageUrl,
                 },
             }));
+            galleryReferencePositionRef.current = { version: 1, query: galleryReferenceTagQuery.trim(), assetId: asset.id, viewportOffset };
+            writeGalleryReferencePosition(activeWorkspaceId || null, galleryReferencePositionRef.current);
             setIsGalleryReferencePickerOpen(false);
         } catch (error) {
             if (generation === galleryReferenceGenerationRef.current) setGalleryReferenceError(error instanceof Error ? error.message : 'Failed to select Gallery image');
@@ -2603,7 +2652,7 @@ export default function VideoGenerationForm() {
                     </DialogHeader>
                     <div className="space-y-3 px-4 py-4">
                         <MobileGalleryTagSearch key={activeWorkspaceId || 'no-workspace'} workspaceId={activeWorkspaceId || null}
-                            value={galleryReferenceTagQuery} onSearch={setGalleryReferenceTagQuery}
+                            value={galleryReferenceTagQuery} onSearch={handleGalleryReferenceSearch}
                             options={{ bucket: 'all', type: 'image', onlyTrashed: false }} />
                         {galleryReferenceError ? (
                             <div className="rounded-md bg-red-500/10 px-3 py-2 text-sm text-red-400">{galleryReferenceError}</div>
@@ -2660,7 +2709,8 @@ export default function VideoGenerationForm() {
                                                         key={asset.id}
                                                         type="button"
                                                         className="group relative h-full overflow-hidden rounded-md border border-border bg-black text-left focus:outline-none focus:ring-2 focus:ring-primary/70 disabled:opacity-60"
-                                                        onClick={() => void handleSelectGalleryReference(asset)}
+                                                        onClick={(event) => void handleSelectGalleryReference(asset,
+                                                            event.currentTarget.getBoundingClientRect().top - (galleryReferenceScrollRef.current?.getBoundingClientRect().top || 0))}
                                                         disabled={!!selectingGalleryReferenceId}
                                                         aria-label={`Use Gallery image ${asset.id}`}
                                                         title="Use as reference image"
