@@ -1,3 +1,7 @@
+import sharp from 'sharp';
+import { getVideoSourceOrientationError } from '@/lib/create/videoSourceOrientation';
+import { ltx25ValidationError } from '@/lib/models/ltx25';
+import { ltx25GenerationSettings } from '@/lib/models/ltx25Loras';
 import { identityControls, type IdentityControls } from "@/lib/datasetStudio/schema";
 import { renderCreatePrompt } from '@/lib/generation/renderCreatePrompt';
 import { resolveImageVibe } from '@/lib/vibes/resolveImageVibe';
@@ -228,7 +232,7 @@ async function submitOwnedGenerationFormData(formData: FormData, prepared?: Prep
             })()
             : null;
 
-        const secureModelIds = ['z-image', 'krea2-turbo', 'upscale', 'video-upscale', 'wan22', 'wan22-t2v', 'wan-animate', 'qwen-image-edit', 'qwen-image-edit-maskflow'];
+        const secureModelIds = ['z-image', 'krea2-turbo', 'upscale', 'video-upscale', 'wan22', 'wan22-t2v', 'wan-animate', 'qwen-image-edit', 'qwen-image-edit-maskflow', 'ltx25'];
         const usesSecureTransport = secureModelIds.includes(modelId);
 
         // Process input files based on model.inputs
@@ -626,6 +630,23 @@ async function submitOwnedGenerationFormData(formData: FormData, prepared?: Prep
             inputData.mode='regional';
         }
 
+        if (modelId === 'ltx25') {
+            parameters.frame_rate = Number(parameters.frame_rate);
+            const error = ltx25ValidationError(prompt, ltx25GenerationSettings(parameters));
+            if (error) return NextResponse.json({ error }, { status: 400 });
+            if (primaryImageFile) {
+                if (primaryImageFile.size > 25 * 1024 * 1024) return NextResponse.json({ error: 'Source image exceeds 25 MiB.' }, { status: 400 });
+                try {
+                    const meta = await sharp(Buffer.from(await primaryImageFile.arrayBuffer()), { limitInputPixels: 40000000 }).metadata();
+                    if (!meta.width || !meta.height || !['png', 'jpeg', 'webp'].includes(meta.format || '') || (meta.pages ?? 1) !== 1)
+                        return NextResponse.json({ error: 'Use a static PNG, JPEG or WebP source image.' }, { status: 400 });
+                    const dimensions = (meta.orientation ?? 1) >= 5 ? { width: meta.height, height: meta.width } : { width: meta.width, height: meta.height };
+                    const orientationError = getVideoSourceOrientationError(dimensions, parameters as { width: number; height: number }, 'image');
+                    if (orientationError) return NextResponse.json({ error: orientationError }, { status: 400 });
+                } catch { return NextResponse.json({ error: 'Source image cannot be decoded.' }, { status: 400 }); }
+            }
+        }
+
         // Add prompt if model accepts text
         if (model.inputs.includes('text') && prompt) {
             inputData.prompt = prompt;
@@ -727,7 +748,7 @@ async function submitOwnedGenerationFormData(formData: FormData, prepared?: Prep
                 }, { status: 400 });
             }
 
-            const requiresSecureKey = ['z-image', 'krea2-turbo', 'upscale', 'video-upscale', 'wan22', 'wan22-t2v', 'wan-animate', 'qwen-image-edit', 'qwen-image-edit-maskflow'].includes(modelId);
+            const requiresSecureKey = ['z-image', 'krea2-turbo', 'upscale', 'video-upscale', 'wan22', 'wan22-t2v', 'wan-animate', 'qwen-image-edit', 'qwen-image-edit-maskflow', 'ltx25'].includes(modelId);
             if (requiresSecureKey && !settings.runpod.fieldEncKeyB64?.trim()) {
                 return NextResponse.json({
                     error: 'RunPod field encryption key is not configured',
@@ -831,6 +852,9 @@ async function submitOwnedGenerationFormData(formData: FormData, prepared?: Prep
                 if (regionalPayload) securePayload.regional=regionalPayload;
                 if (prepared?.identityEdit) securePayload.identity_edit = prepared.identityEdit;
                 if (prepared?.upscaleControls) securePayload.upscale_options = prepared.upscaleControls.wire;
+                if (modelId === 'ltx25') {
+                    securePayload.generation = ltx25GenerationSettings(runpodInput);
+                }
                 if (modelId === 'qwen-image-edit-maskflow') {
                     securePayload.generation = Object.fromEntries(['width', 'height', 'seed', 'steps', 'guidance'].map(key => [key, Number(runpodInput[key])]));
                 }

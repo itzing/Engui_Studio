@@ -1,4 +1,6 @@
 'use client';
+import { ltx25ValidationError } from '@/lib/models/ltx25';
+import { LTX25_SELECTOR_FILES, ltx25GenerationSettings } from '@/lib/models/ltx25Loras';
 import { workspaceStorage } from '@/lib/workspaces/client';
 
 import { workspaceFetch as fetch } from '@/lib/workspaces/client';
@@ -196,7 +198,7 @@ export default function VideoGenerationForm() {
 
     const supportsWanVideoModel = (modelId: string) => ['wan22', 'wan22-t2v'].includes(modelId);
     const supportsWanLoraPairsForModel = supportsWanVideoModel;
-    const supportsWanRandomSeedForModel = supportsWanVideoModel;
+    const supportsWanRandomSeedForModel = (modelId: string) => supportsWanVideoModel(modelId) || modelId === 'ltx25';
 
     const buildDefaultVideoParameterValues = (modelId: string) => {
         const model = getModelById(modelId);
@@ -1093,14 +1095,24 @@ export default function VideoGenerationForm() {
         return model?.parameters.some(param => param.type === 'lora-selector');
     };
 
+    // Ignore catalog responses from a previously selected model/workspace.
+    const loraRequestGenerationRef = useRef(0);
     // Fetch available LoRAs
     const fetchAvailableLoras = async () => {
+        const requestGeneration = ++loraRequestGenerationRef.current;
         if (!activeWorkspaceId) return;
 
+        if (currentModel?.id === 'ltx25') {
+            setAvailableLoras(LTX25_SELECTOR_FILES);
+            setIsLoadingLoras(false);
+            setParameterValues(prev => sanitizeHydratedLoraParameterValues('ltx25', prev, LTX25_SELECTOR_FILES.map(lora => lora.s3Path)).parameterValues || {});
+            return;
+        }
         setIsLoadingLoras(true);
         try {
             const response = await fetch(`/api/lora?workspaceId=${activeWorkspaceId}`);
             const data = await response.json();
+            if (requestGeneration !== loraRequestGenerationRef.current) return;
 
             if (data.success && data.loras) {
                 const nextLoras = currentModel
@@ -1123,10 +1135,11 @@ export default function VideoGenerationForm() {
                 setAvailableLoras([]);
             }
         } catch (error) {
+            if (requestGeneration !== loraRequestGenerationRef.current) return;
             console.error('Error fetching LoRAs:', error);
             setAvailableLoras([]);
         } finally {
-            setIsLoadingLoras(false);
+            if (requestGeneration === loraRequestGenerationRef.current) setIsLoadingLoras(false);
         }
     };
 
@@ -1627,6 +1640,12 @@ export default function VideoGenerationForm() {
             return;
         }
         if (!prompt && !imageFile) return;
+        if (currentModel.id === 'ltx25') {
+            const values = ltx25GenerationSettings(mergeVideoParameterValues(currentModel.id, parameterValues));
+            const fullPrompt = includeSourcePrompt ? sourceImagePromptText(parameterValues.sourceImageGenerationSnapshot) + " " + prompt : prompt;
+            const error = ltx25ValidationError(fullPrompt, values);
+            if (error) { setMessage({ type: 'error', text: error }); return; }
+        }
 
         const loraWeightError = getWanLoraWeightSubmitError();
         if (loraWeightError) {
@@ -1885,7 +1904,7 @@ export default function VideoGenerationForm() {
                 {hasImageInput && (
                     <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
-                            <Label className="text-xs text-muted-foreground font-medium">{t('generationForm.imageReference')}</Label>
+                            <Label className="text-xs text-muted-foreground font-medium">{currentModel.id === 'ltx25' ? 'Starting image (optional)' : t('generationForm.imageReference')}</Label>
                             {hasImageInput ? (
                                 <Button
                                     type="button"
@@ -2526,8 +2545,8 @@ export default function VideoGenerationForm() {
                                         onChange={(value) => handleParameterChange(param.name, value)}
                                         label={param.label}
                                         description={param.description}
-                                        availableLoras={availableLoras}
-                                        onManageClick={() => setShowLoRADialog(true)}
+                                        availableLoras={currentModel.id === 'ltx25' ? LTX25_SELECTOR_FILES : availableLoras}
+                                        onManageClick={currentModel.id === 'ltx25' ? undefined : () => setShowLoRADialog(true)}
                                     />
                                 ) : (
                                     <>

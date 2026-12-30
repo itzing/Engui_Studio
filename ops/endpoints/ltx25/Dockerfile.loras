@@ -1,0 +1,6 @@
+FROM itzing/engui-ltx25@sha256:fe90ee6eddf58b062f2f3bc125e098b5eae6390650877a168d62e99371232f39
+WORKDIR /opt/engui-ltx25
+COPY handler.py engine.py loras.py bake_loras.py ./
+COPY tests ./tests
+COPY baked-loras /opt/models/ltx25-loras
+RUN python -m py_compile handler.py engine.py loras.py bake_loras.py && python -c "from loras import verify_baked; verify_baked()" && python -m unittest discover -s tests -v

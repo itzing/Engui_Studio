@@ -1,0 +1,4 @@
+baked-loras/
+*.safetensors
+*.partial
+__pycache__/

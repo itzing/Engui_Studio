@@ -92,6 +92,7 @@ export const outputSchemas: Record<ToolName, z.ZodTypeAny> = {
         parameters: z.array(json),
         maxReferences: z.number(),
         maxLoras: z.number(),
+        loras: z.array(json).optional(),
         mask: json.optional(),
         regional: json.optional(),
         upscale: json.optional(),
@@ -133,6 +134,7 @@ export const outputSchemas: Record<ToolName, z.ZodTypeAny> = {
     byteLength: z.number(),
   }),
   engui_download_artifact: z.object({ source: json, filename: z.string(), mimeType: z.string(), byteLength: z.number(), sha256: z.string(), downloadUrl: z.string().url(), expiresAt: z.string(), original: z.literal(true) }),
+  engui_prepare_ltx25_video: z.object({ planId: z.string(), planDigest: z.string(), expiresAt: z.string(), snapshot: json, batchId: nullable }),
   engui_prepare_video: z.object({ planId: z.string(), planDigest: z.string(), expiresAt: z.string(), snapshot: json, batchId: nullable }),
   engui_prepare_upscale: z.object({ planId: z.string(), planDigest: z.string(), expiresAt: z.string(), snapshot: json, batchId: nullable }),
   engui_prepare_generation: z.object({
@@ -229,6 +231,7 @@ const descriptions: Record<ToolName, string> = {
   engui_restore_gallery_asset: "Restore a trashed Gallery image using its full assetId, fresh expectedRevision and UUID requestKey. Requires curate; no generation. Destination conflicts return GALLERY_DUPLICATE without deleting/merging records.",
   engui_get_image: "Inspect a bounded, resized WebP preview (512/1024px). NOT the full original; use engui_download_artifact to download original bytes.",
   engui_download_artifact: "Download the full original Job output or Gallery artifact, not a preview. Returns an HTTPS downloadUrl (GET, no additional headers required), filename, MIME, byteLength and SHA-256. Link expires in at most10minutes and is private bearer access to this exact file; do not publish it. Download with a file-capable HTTP client, preserve original bytes; never regenerate to get a download. Call again for a fresh expired link. Workspace read scope; no generation or Gallery write.",
+  engui_prepare_ltx25_video: "Prepare one LTX-2.5 text/image-to-video generation with synchronized audio. Source is optional. Fixed distilled 8-step/CFG1 pipeline; dimensions multiples of64, frames8k+1. Optional baked loras:[{id,weight}], at most two distinct IDs from engui_list_models; omit for no LoRA. No negative-prompt input. Preparation never runs inference. Inspect the plan then use start/get_batch/cancel. Results stay in Jobs until explicit Gallery selection.",
   engui_prepare_video: "Prepare one WAN22 image-to-video generation from an owned image. addPrompt=true prepends its saved resolved prompt before the video action prompt, once. Missing metadata is an error; no vision analysis. Inspect snapshot.variants[0].prompt then use start/get_batch/cancel. Preparation never runs inference. Read engui_get_prompt_guide.",
   engui_prepare_upscale: "Prepare one image/video upscale from an owned source (Gallery asset or completed Job output). Infer model from source type; optional frameInterpolation=true is video-only. Optional options opens resize, seedVR, interpolation, output and performance controls; inspect model.upscale.controls and plan.controls. No prompt or LoRA inputs. Omit options for legacy defaults. Freezes source hash and endpoint configuration, never runs inference. Inspect the plan then use engui_start_generation / engui_get_batch / engui_cancel_batch. Read the upscale section of engui_get_prompt_guide.",
   engui_prepare_generation:
@@ -307,6 +310,7 @@ async function execute(
     }
     case "engui_download_artifact":
       return { result: await downloadArtifact(auth, args.source, origin) };
+    case "engui_prepare_ltx25_video":
     case "engui_prepare_video":
       return { result: await prepareVideo(auth, args) };
     case "engui_prepare_upscale":

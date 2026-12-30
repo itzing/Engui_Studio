@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { ltx25LoraSelections } from "@/lib/models/ltx25Loras";
 import { upscaleOptions } from "./upscale-controls";
 import { authoringInputSchemas } from "./authoring-schemas";
 import { vibeInputSchemas } from "./vibe-schemas";
@@ -144,7 +145,20 @@ export const videoInput = z.object({
   looped: z.boolean().default(false),
   requestKey,
 }).strict();
-export type VideoInput = z.infer<typeof videoInput>;
+export const ltx25VideoInput = z.object({
+  modelId: z.literal("ltx25").default("ltx25"),
+  loras: ltx25LoraSelections.default([]).describe("Optional baked adapters. IDs and weights are listed by engui_list_models; choose each at most once. Empty means no LoRA."),
+  source: mediaRef.optional().describe("Optional owned image; omit for text-to-video."),
+  prompt: z.string().min(1).max(16000).describe("Scene, motion, camera and audio. Supports Character tags and wildcards."),
+  addPrompt: z.boolean().default(false),
+  width: z.number().int().min(256).max(1280).multipleOf(64).default(768),
+  height: z.number().int().min(256).max(1280).multipleOf(64).default(512),
+  seed: z.number().int().min(0).max(2147483647).optional(),
+  length: z.number().int().min(9).max(257).refine(n => (n-1)%8 === 0, "Frames must be 8k+1").default(121),
+  frame_rate: z.union([z.literal(24), z.literal(25), z.literal(30)]).default(24),
+  requestKey,
+}).strict();
+export type VideoInput = (z.infer<typeof videoInput> & { modelId?: "wan22" }) | z.infer<typeof ltx25VideoInput>;
 export type GenerationDraft = z.infer<typeof draftSchema>;
 export type InternalGenerationDraft = Omit<GenerationDraft, "references"> & { references: InternalMediaRef[] };
 export const limits = () => ({
@@ -209,6 +223,7 @@ export const inputSchemas = {
   engui_prepare_generation: draftSchema,
   engui_prepare_upscale: upscaleInput,
   engui_prepare_video: videoInput,
+  engui_prepare_ltx25_video: ltx25VideoInput,
   engui_get_plan: z.object({ planId: id }).strict(),
   engui_start_generation: z
     .object({
@@ -243,7 +258,7 @@ export const inputSchemas = {
 };
 export type ToolName = keyof typeof inputSchemas;
 export function scopeFor(name: ToolName): string {
-  return name === "engui_prepare_video" || name === "engui_create_upload" || name === "engui_prepare_upscale" || name === "engui_prepare_generation" ||
+  return name === "engui_prepare_ltx25_video" || name === "engui_prepare_video" || name === "engui_create_upload" || name === "engui_prepare_upscale" || name === "engui_prepare_generation" ||
     name === "engui_start_generation"
     ? "generate"
     : name === "engui_cancel_batch" || name === "engui_delete_job" || name === "engui_delete_jobs"
@@ -321,6 +336,7 @@ export async function rateLimit(auth: Authority, name: ToolName) {
   const bucket = name === "engui_create_upload" ? "uploads" : [
     "engui_prepare_generation",
     "engui_prepare_video",
+    "engui_prepare_ltx25_video",
     "engui_prepare_upscale",
     "engui_start_generation",
   ].includes(name)

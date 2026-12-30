@@ -40,6 +40,7 @@ function getLoraParamNames(model: ModelConfig | undefined, modelId?: string, par
 }
 
 function getLinkedWeightParamName(loraParamName: string, model: ModelConfig | undefined) {
+  if (/^ltxLora[12]$/.test(loraParamName)) return loraParamName.replace('ltxLora', 'ltxLoraWeight');
   const parameters = model?.parameters || [];
   const directSuffix = loraParamName === 'lora' ? 'loraWeight' : loraParamName.replace(/^lora/, 'loraWeight');
   if (parameters.some((param) => param.name === directSuffix && LORA_WEIGHT_NAME_PATTERN.test(param.name))) {

@@ -206,7 +206,7 @@ async function dispatch(v: any) {
       ...(d.mode === "image_to_image" ? { task_type: "image_to_image" } : {}),
     }))
       form.set(key, String(value));
-    if (plan.snapshot.operation === "video") {
+    if (plan.snapshot.operation === "video" && plan.snapshot.sourceImageGenerationSnapshot) {
       form.set("sourceImageGenerationSnapshot", JSON.stringify(plan.snapshot.sourceImageGenerationSnapshot));
     }
     if (plan.snapshot.operation === "upscale") {
@@ -246,7 +246,14 @@ async function dispatch(v: any) {
       }
       regional={globalLoraCount:d.loras.length,regions};
     }
-    const allLoras = [...d.loras, ...(d.regions || []).flatMap((r: any)=>r.loras)];
+    if (d.modelId === "ltx25") {
+      form.delete("loras");
+      for (const [i, lora] of (p.settings.loras || []).entries()) {
+        form.set(`ltxLora${i + 1}`, lora.id);
+        form.set(`ltxLoraWeight${i + 1}`, String(lora.weight));
+      }
+    }
+    const allLoras = d.modelId === "ltx25" ? [] : [...d.loras, ...(d.regions || []).flatMap((r: any)=>r.loras)];
     for (let i = 0; i < allLoras.length; i++) {
       const l = await prisma.loRA.findFirst({
         where: { id: allLoras[i].id, lifecycle: "active" },

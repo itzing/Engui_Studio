@@ -264,6 +264,22 @@ export const MODELS: ModelConfig[] = [
         ]
     },
     {
+        id: 'ltx25', name: 'LTX-2.5', provider: 'LTX', type: 'video',
+        inputs: ['text', 'image'], optionalInputs: ['image'],
+        api: { type: 'runpod', endpoint: 'ltx25' }, capabilities: {}, imageInputKey: 'image_path',
+        parameters: [
+            { name: 'width', label: 'Width', type: 'number', default: 768, min: 256, max: 1280, step: 64, group: 'basic', validation: { multipleOf: 64 } },
+            { name: 'height', label: 'Height', type: 'number', default: 512, min: 256, max: 1280, step: 64, group: 'basic', validation: { multipleOf: 64 } },
+            { name: 'seed', label: 'Seed', type: 'number', default: 42, min: 0, max: 2147483647, step: 1, group: 'advanced' },
+            { name: 'length', label: 'Frames (8k+1)', type: 'number', default: 121, min: 9, max: 257, step: 8, group: 'advanced' },
+            { name: 'frame_rate', label: 'Frame rate', type: 'select', options: ['24', '25', '30'], default: '24', group: 'advanced' },
+            { name: 'ltxLora1', label: 'LoRA 1', type: 'lora-selector', default: '', group: 'advanced' },
+            { name: 'ltxLoraWeight1', label: 'LoRA 1 weight', type: 'number', default: 1, min: -10, max: 10, step: 0.05, group: 'advanced' },
+            { name: 'ltxLora2', label: 'LoRA 2', type: 'lora-selector', default: '', group: 'advanced' },
+            { name: 'ltxLoraWeight2', label: 'LoRA 2 weight', type: 'number', default: 1, min: -10, max: 10, step: 0.05, group: 'advanced' },
+        ],
+    },
+    {
         id: 'ltx2',
         name: 'LTX2',
         provider: 'LTX',

@@ -1,3 +1,4 @@
+import { LTX25_LORAS } from "@/lib/models/ltx25Loras";
 import { galleryState } from "./gallery";
 import { upscaleControlCapabilities } from "./upscale-controls";
 import { readOperatorPolicy, modelAvailability, preferredVibeId, preferredVibeMarker } from "./operator-policy";
@@ -30,8 +31,10 @@ export const supportedModels = [
   "upscale",
   "video-upscale",
   "wan22",
+  "ltx25",
 ] as const;
 export function modes(model: string) {
+  if (model === "ltx25") return ["text_to_video", "image_to_video"];
   if (model === "wan22") return ["image_to_video"];
   if (model === "upscale") return ["image_upscale"];
   if (model === "video-upscale") return ["video_upscale", "video_upscale_and_interpolation", "video_interpolation"];
@@ -82,6 +85,15 @@ export async function listModels() {
     supportedModels.map(async (modelId) => {
       const m = getModelById(modelId)!;
       const config = await modelConfiguration(modelId);
+      if (modelId === "ltx25") return {
+        id: modelId, name: m.name, modes: modes(modelId), configured: config.configured,
+        ...modelAvailability(modelId, config.configured, policy), health: null,
+        parameters: m.parameters, maxReferences: 1, maxLoras: 2,
+        loras: LTX25_LORAS.map(lora => ({ ...lora, baked: true, defaultWeight: 1, minWeight: -10, maxWeight: 10 })),
+        video: { prepareTool: "engui_prepare_ltx25_video", addPrompt: true, variants: 1,
+          orientationMustMatch: true, sourceRequired: false, audio: true,
+          steps: 8, cfg: 1, frameCountRule: "8k+1", maxPixels: 983040 },
+      };
       if (modelId === "wan22") return {
         id: modelId, name: m.name, modes: modes(modelId), configured: config.configured,
         ...modelAvailability(modelId, config.configured, policy), health: null,

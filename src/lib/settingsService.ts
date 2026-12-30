@@ -80,6 +80,7 @@ interface RunPodConfig {
     'krea2-turbo': string; // Krea2 Turbo endpoint
     onetoall: string; // OneToAll endpoint 추가
     'video-upscale': string; // Video Upscale endpoint 추가
+    ltx25?: string; // Protected LTX-2.5 endpoint
     ltx2: string; // LTX2 endpoint 추가
   };
 }
@@ -169,6 +170,7 @@ class SettingsService {
             'krea2-turbo': '', // Krea2 Turbo endpoint
             onetoall: '', // OneToAll endpoint 추가
             'video-upscale': '', // Video Upscale endpoint 추가
+            ltx25: '',
             ltx2: '' // LTX2 endpoint 추가
           },
           generateTimeout: 3600, // default: 1 hour
@@ -248,7 +250,7 @@ class SettingsService {
               settings.runpod.apiKey = value;
             } else if (setting.configKey.startsWith('endpoints.')) {
               const endpointType = setting.configKey.split('.')[1];
-              if (endpointType && ['image', 'video', 'multitalk', 'flux-kontext', 'flux-krea', 'wan22', 'wan22-t2v', 'wan-animate', 'infinite-talk', 'upscale', 'qwen-image-edit', 'qwen-image-edit-maskflow', 'qwen3-vl-helper', 'z-image', 'krea2-turbo', 'onetoall', 'video-upscale', 'ltx2'].includes(endpointType)) {
+              if (endpointType && ['image', 'video', 'multitalk', 'flux-kontext', 'flux-krea', 'wan22', 'wan22-t2v', 'wan-animate', 'infinite-talk', 'upscale', 'qwen-image-edit', 'qwen-image-edit-maskflow', 'qwen3-vl-helper', 'z-image', 'krea2-turbo', 'onetoall', 'video-upscale', 'ltx2', 'ltx25'].includes(endpointType)) {
                 settings.runpod.endpoints[endpointType as keyof typeof settings.runpod.endpoints] = value;
               }
             } else if (setting.configKey === 'generateTimeout') {

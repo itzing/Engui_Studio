@@ -392,6 +392,7 @@ class RunPodService {
         return { input: upscaleInput };
       }
 
+      case 'ltx25':
       case 'qwen-image-edit-maskflow':
         return { input: { _secure: input._secure, media_inputs: input.media_inputs, transport_request: input.transport_request } };
 

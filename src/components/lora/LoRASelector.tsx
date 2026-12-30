@@ -13,6 +13,7 @@ import { LoRAHelperPopover } from '@/components/lora/LoRAHelperPopover';
 import { getSingleHelperProfile, type LoRAHelperProfile } from '@/lib/lora/helperProfiles';
 
 export interface LoRAFile {
+  baked?: boolean;
   isShared?: boolean;
   id: string;
   name: string;
@@ -37,7 +38,7 @@ export interface LoRASelectorProps {
   label: string;
   description?: string;
   availableLoras: LoRAFile[];
-  onManageClick: () => void;
+  onManageClick?: () => void;
 }
 
 export function LoRASelector({
@@ -164,7 +165,7 @@ export function LoRASelector({
   };
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" role="group" aria-label={label}>
       <div className="flex items-center justify-between">
         <Label htmlFor={`lora-selector-${label}`}>{label}</Label>
         {description && (
@@ -184,8 +185,7 @@ export function LoRASelector({
                 {selectedLoRA.fileName}{selectedLoRA.isShared && <span className="ml-2 text-xs text-primary">Shared from Default</span>}
               </p>
               <p className="text-xs text-muted-foreground mt-0.5">
-                {formatFileSize(selectedLoRA.fileSize)} • {t('loraManagement.selector.uploaded')}{' '}
-                {formatDate(selectedLoRA.uploadedAt)}
+                {formatFileSize(selectedLoRA.fileSize)} • {selectedLoRA.baked ? 'LTX-2.5' : <>{t('loraManagement.selector.uploaded')}{' '}{formatDate(selectedLoRA.uploadedAt)}</>}
               </p>
             </div>
             <LoRAHelperPopover profile={selectedHelperProfile} />
@@ -209,7 +209,7 @@ export function LoRASelector({
             >
               {t('loraManagement.actions.clear')}
             </Button>
-            <Button
+            {onManageClick && <Button
               type="button"
               variant="outline"
               size="sm"
@@ -217,7 +217,7 @@ export function LoRASelector({
               className="flex-1 hover:bg-primary/10 transition-colors"
             >
               {t('loraManagement.actions.manage')}
-            </Button>
+            </Button>}
           </div>
         </div>
       ) : (
@@ -240,7 +240,7 @@ export function LoRASelector({
                 <ChevronDown className="h-4 w-4 mr-1" />
                 {t('loraManagement.selector.selectLora')}
               </Button>
-              <Button
+              {onManageClick && <Button
                 type="button"
                 variant="outline"
                 size="sm"
@@ -248,7 +248,7 @@ export function LoRASelector({
                 className="flex-1 sm:flex-initial hover:bg-primary/10 transition-colors"
               >
                 {t('loraManagement.actions.manage')}
-              </Button>
+              </Button>}
             </div>
           </div>
         </div>
@@ -360,7 +360,7 @@ export function LoRASelector({
 
             {/* Upload new LoRA button */}
             <div className="border-t p-2">
-              <Button
+              {onManageClick && <Button
                 type="button"
                 variant="ghost"
                 size="sm"
@@ -372,7 +372,7 @@ export function LoRASelector({
               >
                 <Upload className="h-4 w-4 mr-2" />
                 {t('loraManagement.selector.uploadNewLora')}
-              </Button>
+              </Button>}
             </div>
           </div>
         </div>
