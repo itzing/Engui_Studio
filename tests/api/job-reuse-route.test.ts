@@ -306,3 +306,16 @@ it.each(['img2img','txt2img'])('Krea2 %s reuse explicitly selects mode and prese
  expect(payload.options).not.toHaveProperty('use_controlnet');
  if(action==='img2img')expect(payload.imageInputPath).toBe('/generations/krea.png');else expect(payload.options).not.toHaveProperty('image_path');
 });
+
+it.each(['image', 'video'])('routes %s to explicit LTX without changing the WAN default', async type => {
+ const snapshot = {modelId:type==='video'?'ltx25':'krea2-turbo',prompt:'Synthetic blue cube',width:832,height:512,length:49,frame_rate:24,seed:42,ltxLora1:'synthp',ltxLoraWeight1:0.6};
+ mockPrisma.job.findUnique.mockResolvedValue({id:'fixture',workspaceId:'fixture-ws',type,modelId:snapshot.modelId,prompt:snapshot.prompt,resultUrl:'/synthetic/output.'+(type==='image'?'png':'mp4'),originalUrl:'/synthetic/output.'+(type==='image'?'png':'mp4'),thumbnailUrl:'/synthetic/cover.png',imageInputPath:type==='video'?'/synthetic/input.png':null,options:JSON.stringify(snapshot),generationSnapshot:JSON.stringify({...snapshot,...(type==='video'?{imageInputPath:'/synthetic/input.png'}:{})})});
+ const response=await POST(scopedRequest('http://localhost/api/jobs/fixture/reuse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'img2vid',targetModelId:'ltx25'})}) as any,{params:Promise.resolve({id:'fixture'})});
+ expect(response.status).toBe(200);const data=await response.json();
+ expect(data.payload.modelId).toBe('ltx25');expect(data.payload.preserveVideoDraftFields).toBe(type==='image');
+ expect(data.payload.imageInputPath).toBe(type==='image'?'/synthetic/output.png':'/synthetic/input.png');
+ if(type==='video')expect(data.payload.options).toMatchObject({ltxLora1:'synthp',ltxLoraWeight1:0.6,length:49});
+});
+it.each([{action:'img2vid',targetModelId:'unknown'},{action:'txt2img',targetModelId:'ltx25'}])('rejects invalid I2V destination requests %j',async body=>{
+ const response=await POST(scopedRequest('http://localhost/api/jobs/fixture/reuse',{method:'POST',body:JSON.stringify(body)}) as any,{params:Promise.resolve({id:'fixture'})});expect(response.status).toBe(400);
+});

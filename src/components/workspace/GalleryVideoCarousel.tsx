@@ -1471,11 +1471,11 @@ export function GalleryVideoCarousel({
     }
   }, []);
 
-  const handleTikTokReuse = useCallback(async (asset: GalleryCarouselAsset, action: 'txt2img' | 'img2vid' | 'txt2vid') => {
+  const handleTikTokReuse = useCallback(async (asset: GalleryCarouselAsset, action: 'txt2img' | 'img2vid' | 'txt2vid', targetModelId?: 'ltx25') => {
     const response = await fetch(`/api/gallery/assets/${asset.id}/reuse`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action }),
+      body: JSON.stringify({ action, ...(targetModelId ? { targetModelId } : {}) }),
     });
     const data = await response.json();
     if (response.ok && data.success && data.payload) {
@@ -3025,6 +3025,12 @@ export function GalleryVideoCarousel({
                 >
                   <Clapperboard className="h-5 w-5" />
                 </button>
+              ) : null}
+              {(canReuseTikTokToI2V || activeTikTokActionAsset?.modelId === 'ltx25') ? (
+                <button type="button"
+                  className="flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-black/55 text-xs font-semibold text-white backdrop-blur-md hover:bg-black/75"
+                  aria-label="Open in LTX-2.5 I2V" title="Open in LTX-2.5 I2V"
+                  onClick={() => void handleTikTokReuse(activeTikTokActionAsset, 'img2vid', 'ltx25')}>LTX</button>
               ) : null}
               {canReuseTikTokToT2V ? (
                 <button

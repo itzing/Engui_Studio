@@ -306,11 +306,11 @@ export default function MobileJobsScreen() {
     });
   }, []);
 
-  const openJobInImg2Vid = useCallback(async (item: { id: string; type?: string }) => {
+  const openJobInImg2Vid = useCallback(async (item: { id: string; type?: string }, targetModelId?: 'ltx25') => {
     if (item.type !== 'image' || openingImg2VidJobId) return;
     setOpeningImg2VidJobId(item.id);
     try {
-      await prepareCreateReuseDraft({ kind: 'job', id: item.id }, 'img2vid');
+      await prepareCreateReuseDraft({ kind: 'job', id: item.id }, 'img2vid', targetModelId);
       closeViewer();
       router.push('/m/create');
     } catch (error) {
@@ -514,7 +514,8 @@ export default function MobileJobsScreen() {
                 </Button>
               ) : null}
               {item.type === 'image' ? (
-                <Button
+                <>
+<Button
                   size="icon"
                   variant="secondary"
                   className="h-10 w-10 rounded-full bg-black/70 hover:bg-black/85 text-white border border-white/10"
@@ -525,6 +526,17 @@ export default function MobileJobsScreen() {
                 >
                   {openingImg2VidJobId === item.id ? <Loader2 className="w-5 h-5 animate-spin" /> : <Clapperboard className="w-5 h-5" />}
                 </Button>
+<Button
+                  size="icon"
+                  variant="secondary"
+                  className="h-10 w-10 rounded-full bg-black/70 hover:bg-black/85 text-white border border-white/10"
+                  onClick={() => void openJobInImg2Vid(item, 'ltx25')}
+                  disabled={openingImg2VidJobId === item.id}
+                  aria-label="Open in LTX-2.5 I2V"
+                  title="Open in LTX-2.5 I2V"
+                >
+LTX</Button>
+</>
               ) : null}
               {canUpscale ? (
                 <Button

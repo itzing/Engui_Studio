@@ -11,7 +11,7 @@ type CreateReuseSource =
   | { kind: 'gallery-asset'; id: string }
   | { kind: 'job'; id: string; outputId?: string };
 
-export async function prepareCreateReuseDraft(source: CreateReuseSource, action: CreateReuseAction) {
+export async function prepareCreateReuseDraft(source: CreateReuseSource, action: CreateReuseAction, targetModelId?: 'ltx25') {
   const endpoint = source.kind === 'gallery-asset'
     ? `/api/gallery/assets/${source.id}/reuse`
     : `/api/jobs/${source.id}/reuse`;
@@ -22,7 +22,7 @@ export async function prepareCreateReuseDraft(source: CreateReuseSource, action:
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ ...body, ...(targetModelId ? { targetModelId } : {}) }),
   });
   const data = await response.json();
 

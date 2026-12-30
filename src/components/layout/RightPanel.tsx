@@ -1392,16 +1392,16 @@ export default function RightPanel({ mobile = false, mobileMode, previewJobId }:
         return true;
     }, [applyGalleryBucketLocal]);
 
-    const openGalleryAssetInImg2Vid = useCallback(async (asset: GalleryAsset) => {
+    const openGalleryAssetInImg2Vid = useCallback(async (asset: GalleryAsset, targetModelId?: 'ltx25') => {
         if (asset.type !== 'image' || openingGalleryImg2VidAssetId) return;
         setOpeningGalleryImg2VidAssetId(asset.id);
         try {
-            await prepareCreateReuseDraft({ kind: 'gallery-asset', id: asset.id }, 'img2vid');
+            await prepareCreateReuseDraft({ kind: 'gallery-asset', id: asset.id }, 'img2vid', targetModelId);
             setGalleryViewerOpen(false);
             if (mobile && typeof window !== 'undefined') {
                 window.dispatchEvent(new Event('mobileOpenCreateTab'));
             }
-            showToast('Opened in img2vid', 'success');
+            showToast(targetModelId === 'ltx25' ? 'Opened in LTX-2.5 I2V' : 'Opened in img2vid', 'success');
         } catch (error) {
             console.error('Failed to reuse fullscreen gallery image for img2vid:', error);
             showToast(error instanceof Error ? error.message : 'Failed to open image in img2vid', 'error');
@@ -2429,7 +2429,8 @@ export default function RightPanel({ mobile = false, mobileMode, previewJobId }:
                                     <PenSquare className="w-5 h-5" />
                                 </Button>
                             ) : null}
-                            <Button
+                            <>
+<Button
                                 size="icon"
                                 variant="secondary"
                                 className="h-10 w-10 rounded-full bg-black/70 hover:bg-black/85 text-white border border-white/10"
@@ -2440,6 +2441,17 @@ export default function RightPanel({ mobile = false, mobileMode, previewJobId }:
                             >
                                 {openingGalleryImg2VidAssetId === asset.id ? <Loader2 className="w-5 h-5 animate-spin" /> : <Clapperboard className="w-5 h-5" />}
                             </Button>
+<Button
+                                size="icon"
+                                variant="secondary"
+                                className="h-10 w-10 rounded-full bg-black/70 hover:bg-black/85 text-white border border-white/10"
+                                onClick={() => void openGalleryAssetInImg2Vid(asset, 'ltx25')}
+                                disabled={openingGalleryImg2VidAssetId === asset.id}
+                                aria-label="Open in LTX-2.5 I2V"
+                                title="Open in LTX-2.5 I2V"
+                            >
+LTX</Button>
+</>
                             {asset.bucket !== 'upscale' && meta.canMarkUpscale ? (
                                 <Button
                                     size="icon"

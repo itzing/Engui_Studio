@@ -825,6 +825,9 @@ export default function VideoGenerationForm() {
         return () => {
             const latestDraft = latestVideoDraftRef.current;
             if (!latestDraft) return;
+            // A reuse handoff may already have selected a different model.
+            // Do not let the outgoing form overwrite that selection on unmount.
+            if (getWorkflowActiveModel('video') !== latestDraft.modelId) return;
             const currentStoredDraft = getWorkflowDraft('video', latestDraft.modelId);
             if (
                 lastSavedVideoDraftJsonRef.current !== null

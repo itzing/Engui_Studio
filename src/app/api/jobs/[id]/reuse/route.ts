@@ -1,3 +1,4 @@
+import { buildLtx25ReusePayload } from '@/lib/create/ltx25Reuse';
 import { withWorkspaceRoute } from '@/lib/workspaces/route';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -199,6 +200,10 @@ async function POSTImpl(request: NextRequest, { params }: { params: Promise<{ id
     const { id } = await params;
     const body = await request.json().catch(() => ({}));
     const action = body.action as ReuseAction;
+    const targetModelId = body.targetModelId ?? 'wan22';
+    if (body.targetModelId !== undefined && (action !== 'img2vid' || !['wan22', 'ltx25'].includes(body.targetModelId))) {
+      return NextResponse.json({ success: false, error: 'Invalid I2V target model' }, { status: 400 });
+    }
     const outputId = typeof body.outputId === 'string' ? body.outputId : 'output-1';
     const promptOverride = action === 'txt2img' && typeof body.promptOverride === 'string' ? body.promptOverride : null;
 
@@ -235,16 +240,21 @@ async function POSTImpl(request: NextRequest, { params }: { params: Promise<{ id
       return NextResponse.json({ success: false, error: 'Output not found' }, { status: 404 });
     }
 
-    if (selectedOutput.type !== 'image' && !(selectedOutput.type === 'video' && (action === 'txt2img' || action === 'txt2vid'))) {
-      return NextResponse.json({ success: false, error: 'Reuse actions are only supported for image outputs' }, { status: 400 });
-    }
-
     const snapshot = parseJobOptions(job.options);
     const modelId = (job as any).modelId || snapshot.modelId;
+    const ltxVideoReuse = action === 'img2vid' && targetModelId === 'ltx25' && ['ltx25', 'wan22'].includes(modelId);
+    if (selectedOutput.type !== 'image' && !(selectedOutput.type === 'video' && (action === 'txt2img' || action === 'txt2vid' || ltxVideoReuse))) {
+      return NextResponse.json({ success: false, error: 'Reuse action is not compatible with this output' }, { status: 400 });
+    }
+
     if (action === 'txt2vid' && modelId !== 'wan22-t2v') {
       return NextResponse.json({ success: false, error: 'To T2V is only supported for WAN22 T2V jobs' }, { status: 400 });
     }
-    const payload = buildReusePayload(action, selectedOutput, {
+    const payload = action === 'img2vid' && targetModelId === 'ltx25'
+      ? buildLtx25ReusePayload(selectedOutput.type, selectedOutput.url, {
+          ...snapshot, prompt: job.prompt || snapshot.prompt || '', modelId,
+        }, job.imageInputPath)
+      : buildReusePayload(action, selectedOutput, {
       ...snapshot,
       prompt: job.prompt || snapshot.prompt || '',
       modelId,

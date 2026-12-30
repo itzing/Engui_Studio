@@ -185,7 +185,7 @@ export function GalleryAssetDialog({ asset, open, onOpenChange, onToggleFavorite
     }
   };
 
-  const handleReuse = async (action: ReuseAction) => {
+  const handleReuse = async (action: ReuseAction, targetModelId?: 'ltx25') => {
     if (!asset || isReusing) return;
     setIsReusing(action);
     try {
@@ -193,6 +193,7 @@ export function GalleryAssetDialog({ asset, open, onOpenChange, onToggleFavorite
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          ...(targetModelId ? { targetModelId } : {}),
           action,
           ...(action === 'txt2img' && asset.type === 'image' ? { promptOverride: selectedPrompt } : {}),
         }),
@@ -218,7 +219,7 @@ export function GalleryAssetDialog({ asset, open, onOpenChange, onToggleFavorite
         }
       }
 
-      showToast(`Opened in ${action}`, 'success');
+      showToast(targetModelId === 'ltx25' ? 'Opened in LTX-2.5 I2V' : `Opened in ${action}`, 'success');
       onOpenChange(false);
       onReuseComplete?.(action);
     } catch (error) {
@@ -402,9 +403,12 @@ export function GalleryAssetDialog({ asset, open, onOpenChange, onToggleFavorite
                         <Button variant="outline" size="sm" onClick={() => void handleReuse('img2img')} disabled={!!isReusing}>
                           {isReusing === 'img2img' ? 'Opening...' : 'Open in img2img'}
                         </Button>
-                        <Button variant="outline" size="sm" onClick={() => void handleReuse('img2vid')} disabled={!!isReusing}>
+                        <>
+<Button variant="outline" size="sm" onClick={() => void handleReuse('img2vid')} disabled={!!isReusing}>
                           {isReusing === 'img2vid' ? 'Opening...' : 'Open in img2vid'}
                         </Button>
+<Button aria-label="Open in LTX-2.5 I2V" variant="outline" size="sm" onClick={() => void handleReuse('img2vid', 'ltx25')} disabled={!!isReusing}>To LTX-2.5 I2V</Button>
+</>
                       </>
                     )}
                     {asset.type === 'video' && asset.modelId === 'wan22' && (
@@ -413,12 +417,16 @@ export function GalleryAssetDialog({ asset, open, onOpenChange, onToggleFavorite
                           <Type className="w-4 h-4 mr-2" />
                           {isReusing === 'txt2img' ? 'Opening...' : 'Open in txt2img'}
                         </Button>
-                        <Button variant="outline" size="sm" onClick={() => void handleReuse('img2vid')} disabled={!!isReusing}>
+                        <>
+<Button variant="outline" size="sm" onClick={() => void handleReuse('img2vid')} disabled={!!isReusing}>
                           <Clapperboard className="w-4 h-4 mr-2" />
                           {isReusing === 'img2vid' ? 'Opening...' : 'Open in img2vid'}
                         </Button>
+<Button aria-label="Open in LTX-2.5 I2V" variant="outline" size="sm" onClick={() => void handleReuse('img2vid', 'ltx25')} disabled={!!isReusing}>To LTX-2.5 I2V</Button>
+</>
                       </>
                     )}
+                    {asset.type === 'video' && asset.modelId === 'ltx25' ? <Button aria-label="Open in LTX-2.5 I2V" variant="outline" onClick={() => void handleReuse('img2vid', 'ltx25')}>To LTX-2.5 I2V</Button> : null}
                     {asset.type === 'video' && asset.modelId === 'wan22-t2v' && (
                       <Button variant="outline" size="sm" onClick={() => void handleReuse('txt2vid')} disabled={!!isReusing}>
                         <Clapperboard className="w-4 h-4 mr-2" />

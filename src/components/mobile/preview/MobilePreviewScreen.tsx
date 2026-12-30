@@ -74,7 +74,7 @@ export default function MobilePreviewScreen() {
   const primaryOutput = useMemo(() => jobDetail?.outputs?.find((output) => output.outputId === 'output-1') || jobDetail?.outputs?.[0] || null, [jobDetail]);
   const alreadyInGallery = !!primaryOutput?.savedBuckets?.includes('common');
 
-  const runReuse = async (action: 'txt2img' | 'img2img' | 'img2vid' = 'img2img') => {
+  const runReuse = async (action: 'txt2img' | 'img2img' | 'img2vid' = 'img2img', targetModelId?: 'ltx25') => {
     if (!preview || preview.type !== 'image') return;
     setIsSubmitting(true);
     setStatusMessage(null);
@@ -86,7 +86,7 @@ export default function MobilePreviewScreen() {
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(preview.kind === 'gallery' ? { action } : { action, outputId: 'output-1' }),
+        body: JSON.stringify(preview.kind === 'gallery' ? { action, ...(targetModelId ? { targetModelId } : {}) } : { action, ...(targetModelId ? { targetModelId } : {}), outputId: 'output-1' }),
       });
       const data = await response.json();
       if (!response.ok || !data.success || !data.payload) {
@@ -270,10 +270,13 @@ export default function MobilePreviewScreen() {
                   <Sparkles className="mr-2 h-4 w-4" />
                   To img2img
                 </Button>
-                <Button variant="outline" disabled={isSubmitting} onClick={() => void runReuse('img2vid')}>
+                <>
+<Button variant="outline" disabled={isSubmitting} onClick={() => void runReuse('img2vid')}>
                   <Clapperboard className="mr-2 h-4 w-4" />
                   To img2vid
                 </Button>
+<Button aria-label="Open in LTX-2.5 I2V" variant="outline" disabled={isSubmitting} onClick={() => void runReuse('img2vid', 'ltx25')}>To LTX-2.5 I2V</Button>
+</>
               </>
             ) : null}
             {(preview.type === 'image' || preview.type === 'video') ? (

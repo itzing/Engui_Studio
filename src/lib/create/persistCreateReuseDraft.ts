@@ -207,7 +207,9 @@ export function persistCreateReuseDraft(detail: ReuseDetail, defaults = { imageM
       videoPreviewUrl?: string;
       selectedPresetId?: string;
     }>('video', modelId);
-    const nextImagePreviewUrl = detail.imageInputPath || parsedOptions.image_path || currentDraft?.imagePreviewUrl || '';
+    // Metadata-only LTX reuse must not silently attach an unrelated old source image.
+    const nextImagePreviewUrl = detail.imageInputPath || parsedOptions.image_path
+      || (modelId === 'ltx25' && !detail.preserveVideoDraftFields ? '' : currentDraft?.imagePreviewUrl) || '';
     const sourceImageGenerationSnapshot = normalizeSourceImageGenerationSnapshot(detail.sourceImageGenerationSnapshot)
       || normalizeSourceImageGenerationSnapshot(parsedOptions.sourceImageGenerationSnapshot);
 
@@ -268,7 +270,7 @@ export function persistCreateReuseDraft(detail: ReuseDetail, defaults = { imageM
         Object.entries(parsedOptions).filter(([key]) => !key.includes('_path') && key !== 'runpodJobId' && key !== 'error')
       ),
       imagePreviewUrl: nextImagePreviewUrl,
-      videoPreviewUrl: typeof parsedOptions.video_path === 'string' ? parsedOptions.video_path : '',
+      videoPreviewUrl: modelId !== 'ltx25' && typeof parsedOptions.video_path === 'string' ? parsedOptions.video_path : '',
     };
 
     setActiveMode('video');

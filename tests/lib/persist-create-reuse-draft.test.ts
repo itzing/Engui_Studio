@@ -505,3 +505,18 @@ describe('persistCreateReuseDraft', () => {
   });
 
 });
+
+it('keeps the existing LTX prompt/settings when a new photo is sent, independently of WAN', async () => {
+ getWorkflowDraft.mockReturnValue({prompt:'Current LTX motion',addPrompt:true,randomizeSeed:true,parameterValues:{ltxLora1:'synthp',ltxLoraWeight1:'0.6',width:768,height:512},imagePreviewUrl:'/synthetic/old.png'});
+ const {persistCreateReuseDraft}=await import('@/lib/create/persistCreateReuseDraft');
+ const result=persistCreateReuseDraft({type:'video',action:'img2vid',modelId:'ltx25',imageInputPath:'/synthetic/new.png',preserveVideoDraftFields:true});
+ expect(getWorkflowDraft).toHaveBeenLastCalledWith('video','ltx25');
+ expect(result?.snapshot).toMatchObject({prompt:'Current LTX motion',randomizeSeed:true,imagePreviewUrl:'/synthetic/new.png',parameterValues:{ltxLora1:'synthp',ltxLoraWeight1:'0.6'}});
+ expect(setWorkflowActiveModel).toHaveBeenLastCalledWith('video','ltx25');
+});
+it('restores LTX video metadata without keeping a stale image or prefixing the prompt twice', async () => {
+ getWorkflowDraft.mockReturnValue({imagePreviewUrl:'/synthetic/unrelated.png'});
+ const {persistCreateReuseDraft}=await import('@/lib/create/persistCreateReuseDraft');
+ const result=persistCreateReuseDraft({type:'video',action:'img2vid',modelId:'ltx25',prompt:'Source plus motion',imageInputPath:'',options:{addPrompt:true,inputVideoPrompt:'Motion only',seed:42,ltxLora1:'synthp',ltxLoraWeight1:0.6,video_path:'/synthetic/output.mp4'}});
+ expect(result?.snapshot).toMatchObject({prompt:'Motion only',addPrompt:true,imagePreviewUrl:'',videoPreviewUrl:'',parameterValues:{seed:42,ltxLora1:'synthp',ltxLoraWeight1:0.6}});
+});

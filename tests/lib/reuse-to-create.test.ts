@@ -45,3 +45,10 @@ describe('prepareCreateReuseDraft', () => {
     }));
   });
 });
+
+it.each(['gallery-asset', 'job'] as const)('forwards the explicit LTX destination for %s without generating', async kind => {
+ const fetchMock=vi.fn(async(_input: string, _init?: RequestInit)=>({ok:true,json:async()=>({success:true,payload:{action:'img2vid',type:'video',modelId:'ltx25'}})}));vi.stubGlobal('fetch',fetchMock);
+ await prepareCreateReuseDraft({kind,id:'fixture'},'img2vid','ltx25');
+ expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({action:'img2vid',targetModelId:'ltx25'});
+ expect(persistCreateReuseDraft).toHaveBeenLastCalledWith({action:'img2vid',type:'video',modelId:'ltx25'});
+});

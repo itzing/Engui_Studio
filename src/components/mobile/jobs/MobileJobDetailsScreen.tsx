@@ -282,13 +282,14 @@ export default function MobileJobDetailsScreen({ jobId }: { jobId: string }) {
     }
   };
 
-  const openInCreate = async (action: 'txt2img' | 'img2img' | 'img2vid' | 'txt2vid') => {
+  const openInCreate = async (action: 'txt2img' | 'img2img' | 'img2vid' | 'txt2vid', targetModelId?: 'ltx25') => {
     if (!job || !selectedOutput) return;
-    if (selectedOutput.type !== 'image' && !(selectedOutput.type === 'video' && (action === 'txt2img' || action === 'txt2vid'))) return;
+    if (selectedOutput.type !== 'image' && !(selectedOutput.type === 'video' && (action === 'txt2img' || action === 'txt2vid' || (action === 'img2vid' && targetModelId === 'ltx25')))) return;
     const response = await fetch(`/api/jobs/${job.id}/reuse`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+          ...(targetModelId ? { targetModelId } : {}),
         action,
         outputId: selectedOutput.outputId,
         ...(action === 'txt2img' && selectedOutput.type === 'image' ? { promptOverride: selectedPrompt } : {}),
@@ -529,9 +530,13 @@ export default function MobileJobDetailsScreen({ jobId }: { jobId: string }) {
                 {hasSceneSnapshot ? <Button variant="outline" onClick={() => void openInPromptConstructor()}><Sparkles className="mr-2 h-4 w-4" />Reuse scene</Button> : null}
                 {job.type === 'image' ? <Button variant="outline" onClick={() => void openInCreate('txt2img')}><Type className="mr-2 h-4 w-4" />To txt2img</Button> : null}
                 {job.type === 'image' ? <Button onClick={() => void openInCreate('img2img')}><Sparkles className="mr-2 h-4 w-4" />To img2img</Button> : null}
-                {job.type === 'image' ? <Button variant="outline" onClick={() => void openInCreate('img2vid')}><Clapperboard className="mr-2 h-4 w-4" />To img2vid</Button> : null}
+                {job.type === 'image' ? <>
+<Button variant="outline" onClick={() => void openInCreate('img2vid')}><Clapperboard className="mr-2 h-4 w-4" />To img2vid</Button>
+<Button aria-label="Open in LTX-2.5 I2V" variant="outline" onClick={() => void openInCreate('img2vid', 'ltx25')}>To LTX-2.5 I2V</Button>
+</> : null}
                 {job.type === 'video' ? <Button variant="outline" onClick={() => void openInCreate('txt2img')}><Type className="mr-2 h-4 w-4" />To txt2img</Button> : null}
-                {job.type === 'video' && job.modelId === 'wan22-t2v' ? <Button variant="outline" onClick={() => void openInCreate('txt2vid')}><Clapperboard className="mr-2 h-4 w-4" />To T2V</Button> : null}
+                {job.type === 'video' && ['ltx25', 'wan22'].includes(job.modelId || '') ? <Button aria-label="Open in LTX-2.5 I2V" variant="outline" onClick={() => void openInCreate('img2vid', 'ltx25')}>To LTX-2.5 I2V</Button> : null}
+      {job.type === 'video' && job.modelId === 'wan22-t2v' ? <Button variant="outline" onClick={() => void openInCreate('txt2vid')}><Clapperboard className="mr-2 h-4 w-4" />To T2V</Button> : null}
                 {(job.type === 'image' || job.type === 'video') ? <Button variant="outline" onClick={() => void upscaleJob()} disabled={isUpscaling}><Sparkles className="mr-2 h-4 w-4" />{isUpscaling ? 'Starting...' : 'Upscale'}</Button> : null}
                 {isRunning ? <Button variant="outline" onClick={() => void cancelJob()}><X className="mr-2 h-4 w-4" />{isUncertainJob(job) ? "Stop locally (provider unknown)" : "Cancel job"}</Button> : null}
                 {isFinished ? (

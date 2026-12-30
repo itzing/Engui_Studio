@@ -402,7 +402,7 @@ export default function CenterPanel({ mobile = false, onPreviewJobChange }: { mo
     }
   };
 
-  const handleReuse = async (action: ReuseAction) => {
+  const handleReuse = async (action: ReuseAction, targetModelId?: 'ltx25') => {
     if (!previewJob || reuseAction) return;
 
     setReuseAction(action);
@@ -414,7 +414,7 @@ export default function CenterPanel({ mobile = false, onPreviewJobChange }: { mo
       const response = await fetch(reuseUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(isGalleryPreview ? { action } : { action, outputId: 'output-1' }),
+        body: JSON.stringify(isGalleryPreview ? { action, ...(targetModelId ? { targetModelId } : {}) } : { action, ...(targetModelId ? { targetModelId } : {}), outputId: 'output-1' }),
       });
       const data = await response.json();
       if (!response.ok || !data.success || !data.payload) {
@@ -430,7 +430,7 @@ export default function CenterPanel({ mobile = false, onPreviewJobChange }: { mo
         }
       }
 
-      showToast(`Opened in ${action}`, 'success');
+      showToast(targetModelId === 'ltx25' ? 'Opened in LTX-2.5 I2V' : `Opened in ${action}`, 'success');
     } catch (error) {
       console.error('Failed to reuse center image:', error);
       showToast(error instanceof Error ? error.message : 'Failed to reuse image', 'error');
@@ -647,9 +647,12 @@ export default function CenterPanel({ mobile = false, onPreviewJobChange }: { mo
               <Button size="sm" variant="secondary" className={`bg-black/70 hover:bg-black/80 text-white border border-white/10 shrink-0 ${mobile ? 'h-9 px-3 text-xs font-medium' : ''}`} onClick={() => void handleReuse('img2img')} disabled={!!savingBucket || isUpscaling || !!reuseAction}>
                 {mobile ? 'i2i' : (reuseAction === 'img2img' ? 'Opening...' : 'To img2img')}
               </Button>
-              <Button size="sm" variant="secondary" className={`bg-black/70 hover:bg-black/80 text-white border border-white/10 shrink-0 ${mobile ? 'h-9 px-3 text-xs font-medium' : ''}`} onClick={() => void handleReuse('img2vid')} disabled={!!savingBucket || isUpscaling || !!reuseAction}>
+              <>
+<Button size="sm" variant="secondary" className={`bg-black/70 hover:bg-black/80 text-white border border-white/10 shrink-0 ${mobile ? 'h-9 px-3 text-xs font-medium' : ''}`} onClick={() => void handleReuse('img2vid')} disabled={!!savingBucket || isUpscaling || !!reuseAction}>
                 {mobile ? 'i2v' : (reuseAction === 'img2vid' ? 'Opening...' : 'To img2vid')}
               </Button>
+<Button aria-label="Open in LTX-2.5 I2V" size="sm" variant="secondary" className={`bg-black/70 hover:bg-black/80 text-white border border-white/10 shrink-0 ${mobile ? 'h-9 px-3 text-xs font-medium' : ''}`} onClick={() => void handleReuse('img2vid', 'ltx25')} disabled={!!savingBucket || isUpscaling || !!reuseAction}>To LTX-2.5 I2V</Button>
+</>
               </div>
             </div>
             <div className={`absolute left-3 right-3 px-3 py-2 bg-black/60 text-white text-xs rounded-md truncate pointer-events-none ${mobile ? 'bottom-3' : 'bottom-3'}`}>

@@ -363,15 +363,16 @@ export function JobDetailsDialog({ job, open, onOpenChange, onNavigate, currentI
         }
     };
 
-    const handleOpenInCreate = async (action: 'txt2img' | 'img2img' | 'img2vid' | 'txt2vid') => {
+    const handleOpenInCreate = async (action: 'txt2img' | 'img2img' | 'img2vid' | 'txt2vid', targetModelId?: 'ltx25') => {
         if (!job || !selectedOutput) return;
-        if (selectedOutput.type !== 'image' && !(selectedOutput.type === 'video' && (action === 'txt2img' || action === 'txt2vid'))) return;
+        if (selectedOutput.type !== 'image' && !(selectedOutput.type === 'video' && (action === 'txt2img' || action === 'txt2vid' || (action === 'img2vid' && targetModelId === 'ltx25')))) return;
 
         try {
             const response = await fetch(`/api/jobs/${job.id}/reuse`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
+          ...(targetModelId ? { targetModelId } : {}),
                     action,
                     outputId: selectedOutput.outputId,
                     ...(action === 'txt2img' && selectedOutput.type === 'image' ? { promptOverride: selectedPrompt } : {}),
@@ -389,7 +390,7 @@ export function JobDetailsDialog({ job, open, onOpenChange, onNavigate, currentI
             if (result?.workflow) {
                 announceCreateModeChange(result.workflow);
             }
-            showToast(`Opened in ${action}`, 'success');
+            showToast(targetModelId === 'ltx25' ? 'Opened in LTX-2.5 I2V' : `Opened in ${action}`, 'success');
         } catch (error) {
             console.error('Failed to reuse job output:', error);
             showToast(error instanceof Error ? error.message : 'Failed to reuse job output', 'error');
@@ -807,6 +808,7 @@ export function JobDetailsDialog({ job, open, onOpenChange, onNavigate, currentI
                                     To txt2img
                                 </Button>
                             )}
+                            {selectedOutput && (selectedOutput.type === 'image' || (selectedOutput.type === 'video' && ['ltx25', 'wan22'].includes(job?.modelId || ''))) ? <Button aria-label="Open in LTX-2.5 I2V" variant="outline" onClick={() => void handleOpenInCreate('img2vid', 'ltx25')}>To LTX-2.5 I2V</Button> : null}
                             {job?.modelId === 'wan22-t2v' && job?.type === 'video' && selectedOutput?.type === 'video' && (
                                 <Button
                                     className="flex-1"

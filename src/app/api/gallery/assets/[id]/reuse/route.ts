@@ -1,3 +1,4 @@
+import { buildLtx25ReusePayload } from '@/lib/create/ltx25Reuse';
 import { withWorkspaceRoute } from '@/lib/workspaces/route';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -45,6 +46,7 @@ function buildAvailableActions(asset: { type: string; originKind?: string | null
   if (asset.type === 'image') {
     actions.push('txt2img', 'img2img', 'img2vid');
   }
+  if (asset.type === 'video' && snapshot.modelId === 'ltx25') actions.push('img2vid');
   if (isWan22VideoAsset(asset, snapshot)) {
     actions.push('txt2img', 'img2vid');
   }
@@ -262,6 +264,10 @@ async function POSTImpl(request: NextRequest, { params }: { params: Promise<{ id
     const { id } = await params;
     const body = await request.json().catch(() => ({}));
     const action = body.action as ReuseAction;
+    const targetModelId = body.targetModelId ?? 'wan22';
+    if (body.targetModelId !== undefined && (action !== 'img2vid' || !['wan22', 'ltx25'].includes(body.targetModelId))) {
+      return NextResponse.json({ success: false, error: 'Invalid I2V target model' }, { status: 400 });
+    }
     const promptOverride = action === 'txt2img' && typeof body.promptOverride === 'string' ? body.promptOverride : null;
 
     if (!action || !['txt2img', 'img2img', 'img2vid', 'txt2vid', 'scene-template-v2'].includes(action)) {
@@ -289,7 +295,7 @@ async function POSTImpl(request: NextRequest, { params }: { params: Promise<{ id
 
     const snapshot = await mergeSourceGallerySnapshotMetadata(asset, parseGenerationSnapshot(asset.generationSnapshot));
     const availableActions = buildAvailableActions(asset, snapshot);
-    if (!availableActions.includes(action)) {
+    if (!availableActions.includes(action) || (action === 'img2vid' && snapshot.modelId === 'ltx25' && targetModelId !== 'ltx25')) {
       return NextResponse.json({ success: false, error: 'Action is not compatible with this asset' }, { status: 400 });
     }
 
@@ -321,7 +327,9 @@ async function POSTImpl(request: NextRequest, { params }: { params: Promise<{ id
       sourceJobImageInputPath = sourceJob?.imageInputPath || null;
     }
 
-    const payload = buildReusePayload(action as 'txt2img' | 'img2img' | 'img2vid' | 'txt2vid', asset, snapshot, sourceJobImageInputPath, promptOverride);
+    const payload = action === 'img2vid' && targetModelId === 'ltx25'
+      ? buildLtx25ReusePayload(asset.type, asset.originalUrl, snapshot, sourceJobImageInputPath)
+      : buildReusePayload(action as 'txt2img' | 'img2img' | 'img2vid' | 'txt2vid', asset, snapshot, sourceJobImageInputPath, promptOverride);
     if (!payload) {
       return NextResponse.json({ success: false, error: 'Source image metadata is not available for this video' }, { status: 400 });
     }

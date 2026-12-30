@@ -910,7 +910,7 @@ function TabletPreviewActions({
   isSubmitting: boolean;
   onDownload: () => void;
   onSaveToBucket: (bucket: GalleryBucket) => void;
-  onReuse: (action: 'txt2img' | 'img2img' | 'img2vid' | 'txt2vid') => void;
+  onReuse: (action: 'txt2img' | 'img2img' | 'img2vid' | 'txt2vid', targetModelId?: 'ltx25') => void;
   onUpscale: () => void;
   onCancel: () => void;
   onDelete: () => void;
@@ -946,9 +946,12 @@ function TabletPreviewActions({
           <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => onReuse('img2img')} disabled={isSubmitting} aria-label="Open in img2img" title="To img2img">
             <Sparkles className="h-4 w-4" />
           </Button>
-          <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => onReuse('img2vid')} disabled={isSubmitting} aria-label="Open in img2vid" title="To img2vid">
+          <>
+<Button variant="outline" size="icon" className="h-9 w-9" onClick={() => onReuse('img2vid')} disabled={isSubmitting} aria-label="Open in img2vid" title="To img2vid">
             <Clapperboard className="h-4 w-4" />
           </Button>
+<Button variant="outline" size="icon" className="h-9 w-9" onClick={() => onReuse('img2vid', 'ltx25')} disabled={isSubmitting} aria-label="Open in LTX-2.5 I2V" title="Open in LTX-2.5 I2V">LTX</Button>
+</>
         </>
       ) : null}
       {job.type === 'video' ? (
@@ -956,6 +959,7 @@ function TabletPreviewActions({
           <Type className="h-4 w-4" />
         </Button>
       ) : null}
+      {job.type === 'video' && ['ltx25', 'wan22'].includes(job.modelId || '') ? <Button aria-label="Open in LTX-2.5 I2V" variant="outline" onClick={() => onReuse('img2vid', 'ltx25')}>To LTX-2.5 I2V</Button> : null}
       {job.type === 'video' && job.modelId === 'wan22-t2v' ? (
         <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => onReuse('txt2vid')} disabled={isSubmitting} aria-label="Open in T2V" title="To T2V">
           <Clapperboard className="h-4 w-4" />
@@ -1022,7 +1026,7 @@ function TabletJobPreviewPanel({
   onViewModeChange: (mode: 'asset' | 'info') => void;
   onDownload: () => void;
   onSaveToBucket: (bucket: GalleryBucket) => void;
-  onReuse: (action: 'txt2img' | 'img2img' | 'img2vid' | 'txt2vid') => void;
+  onReuse: (action: 'txt2img' | 'img2img' | 'img2vid' | 'txt2vid', targetModelId?: 'ltx25') => void;
   onUpscale: () => void;
   onCancel: () => void;
   onDelete: () => void;
@@ -1187,6 +1191,7 @@ export default function TabletCreateWorkspace({
   activeMode: CreateMode;
   onModeChange: (mode: CreateMode) => void;
 }) {
+  const [createFormKey, setCreateFormKey] = useState(0);
   const fetch = useWorkspaceFetch();
   const router = useRouter();
   const { showToast } = useToast();
@@ -1335,7 +1340,7 @@ export default function TabletCreateWorkspace({
     }, bucket === 'common' ? 'Added to Gallery' : bucket === 'draft' ? 'Draft saved' : 'Saved');
   }, [selectedJob, selectedOutput, withActionState]);
 
-  const reuseSelectedOutput = useCallback((action: 'txt2img' | 'img2img' | 'img2vid' | 'txt2vid') => {
+  const reuseSelectedOutput = useCallback((action: 'txt2img' | 'img2img' | 'img2vid' | 'txt2vid', targetModelId?: 'ltx25') => {
     const output = selectedOutput;
     const job = selectedJob;
     if (!job) return;
@@ -1345,6 +1350,7 @@ export default function TabletCreateWorkspace({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          ...(targetModelId ? { targetModelId } : {}),
           action,
           outputId: output?.outputId || 'output-1',
           ...(action === 'txt2img' && job.type === 'image' ? { promptOverride: selectedJobDetail?.prompt || job.prompt } : {}),
@@ -1354,10 +1360,12 @@ export default function TabletCreateWorkspace({
       if (!response.ok || !data.success || !data.payload) {
         throw new Error(data.error || 'Failed to prepare reuse payload');
       }
-      persistCreateReuseDraft(data.payload);
+      const reused = persistCreateReuseDraft(data.payload);
+      if (reused?.workflow) onModeChange(reused.workflow);
+      setCreateFormKey((key) => key + 1);
       router.push('/m/create');
     }, 'Opened in Create');
-  }, [router, selectedJob, selectedJobDetail?.prompt, selectedOutput, withActionState]);
+  }, [onModeChange, router, selectedJob, selectedJobDetail?.prompt, selectedOutput, withActionState]);
 
   const upscaleSelectedJob = useCallback(() => {
     const job = selectedJob;
@@ -1416,7 +1424,7 @@ export default function TabletCreateWorkspace({
     <div className="flex h-full min-h-0 w-full flex-col bg-background text-foreground" data-testid="tablet-create-workspace">
       <div className="flex min-h-0 flex-1">
         <aside className="flex min-h-0 w-[42%] min-w-[360px] max-w-[480px] shrink-0 flex-col border-r border-border/70 bg-card/80">
-          <TabletModeControls activeMode={activeMode} onModeChange={onModeChange} />
+          <TabletModeControls key={createFormKey} activeMode={activeMode} onModeChange={onModeChange} />
         </aside>
 
         <main className="min-w-0 flex-1">

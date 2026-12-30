@@ -238,12 +238,13 @@ export default function MobileGalleryDetailsScreen({ assetId }: { assetId: strin
     }
   };
 
-  const reuse = async (action: 'txt2img' | 'img2img' | 'img2vid' | 'txt2vid' | 'scene-template-v2') => {
+  const reuse = async (action: 'txt2img' | 'img2img' | 'img2vid' | 'txt2vid' | 'scene-template-v2', targetModelId?: 'ltx25') => {
     if (!asset) return;
     const response = await fetch(`/api/gallery/assets/${asset.id}/reuse`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+          ...(targetModelId ? { targetModelId } : {}),
         action,
         ...(action === 'txt2img' && asset.type === 'image' ? { promptOverride: selectedPrompt } : {}),
       }),
@@ -383,10 +384,17 @@ export default function MobileGalleryDetailsScreen({ assetId }: { assetId: strin
                 {(asset as any).hasSceneSnapshot ? <Button variant="outline" onClick={() => void reuse('scene-template-v2')}><Sparkles className="mr-2 h-4 w-4" />Reuse scene</Button> : null}
                 {asset.type === 'image' ? <Button variant="outline" onClick={() => void reuse('txt2img')}><Type className="mr-2 h-4 w-4" />To txt2img</Button> : null}
                 {asset.type === 'image' ? <Button onClick={() => void reuse('img2img')}><Sparkles className="mr-2 h-4 w-4" />To img2img</Button> : null}
-                {asset.type === 'image' ? <Button variant="outline" onClick={() => void reuse('img2vid')}><Clapperboard className="mr-2 h-4 w-4" />To img2vid</Button> : null}
+                {asset.type === 'image' ? <>
+<Button variant="outline" onClick={() => void reuse('img2vid')}><Clapperboard className="mr-2 h-4 w-4" />To img2vid</Button>
+<Button aria-label="Open in LTX-2.5 I2V" variant="outline" onClick={() => void reuse('img2vid', 'ltx25')}>To LTX-2.5 I2V</Button>
+</> : null}
                 {asset.type === 'video' && asset.modelId === 'wan22' ? <Button variant="outline" onClick={() => void reuse('txt2img')}><Type className="mr-2 h-4 w-4" />To txt2img</Button> : null}
-                {asset.type === 'video' && asset.modelId === 'wan22' ? <Button variant="outline" onClick={() => void reuse('img2vid')}><Clapperboard className="mr-2 h-4 w-4" />To img2vid</Button> : null}
-                {asset.type === 'video' && asset.modelId === 'wan22-t2v' ? <Button variant="outline" onClick={() => void reuse('txt2vid')}><Clapperboard className="mr-2 h-4 w-4" />To T2V</Button> : null}
+                {asset.type === 'video' && asset.modelId === 'wan22' ? <>
+<Button variant="outline" onClick={() => void reuse('img2vid')}><Clapperboard className="mr-2 h-4 w-4" />To img2vid</Button>
+<Button aria-label="Open in LTX-2.5 I2V" variant="outline" onClick={() => void reuse('img2vid', 'ltx25')}>To LTX-2.5 I2V</Button>
+</> : null}
+                {asset.type === 'video' && asset.modelId === 'ltx25' ? <Button aria-label="Open in LTX-2.5 I2V" variant="outline" onClick={() => void reuse('img2vid', 'ltx25')}>To LTX-2.5 I2V</Button> : null}
+                    {asset.type === 'video' && asset.modelId === 'wan22-t2v' ? <Button variant="outline" onClick={() => void reuse('txt2vid')}><Clapperboard className="mr-2 h-4 w-4" />To T2V</Button> : null}
                 {(asset.type === 'image' || asset.type === 'video') ? <Button variant="outline" onClick={() => void upscale()} disabled={isUpscaling}><Sparkles className="mr-2 h-4 w-4" />{isUpscaling ? 'Starting...' : 'Upscale'}</Button> : null}
                 <Button variant="destructive" onClick={() => void toggleTrash()}><Trash2 className="mr-2 h-4 w-4" />{asset.trashed ? 'Restore' : 'Move to trash'}</Button>
                 {asset.sourceJobId ? <Button variant="ghost" asChild><Link href={`/m/jobs/${asset.sourceJobId}`}>Open source job</Link></Button> : null}
