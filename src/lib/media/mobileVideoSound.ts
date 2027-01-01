@@ -10,6 +10,7 @@ const players = new Map<HTMLVideoElement, string | null | undefined>();
 let preference: Preference = null;
 let initialized = false;
 let applying = 0;
+const autoplayMuted = new WeakSet<HTMLVideoElement>();
 
 function decode(value: string | null): Preference {
   return value === 'on' ? true : value === 'off' ? false : null;
@@ -45,7 +46,7 @@ function apply(video: HTMLVideoElement, modelId: string | null | undefined, resu
   applying++;
   try {
     if (enabled && video.volume === 0) video.volume = 1;
-    video.muted = !enabled;
+    video.muted = !enabled || autoplayMuted.has(video);
   } finally { applying--; }
   // Synchronous within the toggle gesture; never restart an intentionally paused video.
   if (enabled && resume && wasPlaying && video.paused) void requestVideoPlayback(video).catch(() => {});
@@ -60,6 +61,7 @@ function synchronize(resume: boolean) {
 export function setMobileVideoSound(enabled: boolean) {
   initialize();
   preference = enabled;
+  for (const video of players.keys()) autoplayMuted.delete(video);
   try { window.localStorage.setItem(MOBILE_VIDEO_SOUND_KEY, enabled ? 'on' : 'off'); } catch { /* Keep the in-memory choice. */ }
   synchronize(true);
 }
@@ -72,10 +74,27 @@ export function registerMobileVideoSound(video: HTMLVideoElement, modelId?: stri
     if (applying) return;
     const enabled = !video.muted && video.volume > 0;
     // Our own writes also emit volumechange: only a differing native-control choice is manual.
-    if (enabled !== mobileVideoSoundEnabled(players.get(video))) setMobileVideoSound(enabled);
+    const expected = mobileVideoSoundEnabled(players.get(video)) && !autoplayMuted.has(video);
+    if (enabled !== expected) setMobileVideoSound(enabled);
   };
   video.addEventListener('volumechange', volumeChanged);
-  return () => { players.delete(video); video.removeEventListener('volumechange', volumeChanged); };
+  return () => { players.delete(video); autoplayMuted.delete(video); video.removeEventListener('volumechange', volumeChanged); };
+}
+
+/** Flow-only fallback for browser audible-autoplay restrictions; never a manual preference. */
+export function muteMobileVideoForAutoplay(video: HTMLVideoElement) {
+  if (!players.has(video) || video.muted) return false;
+  autoplayMuted.add(video);
+  apply(video, players.get(video), false);
+  return true;
+}
+
+/** Called synchronously in a gesture so the user's sound choice can take effect again. */
+export function restoreMobileVideoAutoplaySound(video: HTMLVideoElement) {
+  if (!players.has(video) || !autoplayMuted.has(video)) return false;
+  autoplayMuted.delete(video);
+  apply(video, players.get(video), false);
+  return true;
 }
 
 function subscribe(listener: () => void) {

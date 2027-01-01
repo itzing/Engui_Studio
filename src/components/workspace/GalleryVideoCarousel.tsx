@@ -1,5 +1,6 @@
 'use client';
 import { ManagedVideo } from '@/components/media/ManagedVideo';
+import { FlowVideo } from '@/components/media/FlowVideo';
 import { isLtxVideo, setMobileVideoSound, useMobileVideoSound } from '@/lib/media/mobileVideoSound';
 import { canRequestVideoPlayback, retryVideoPlayback, requestVideoPlayback as playOwnedVideo } from '@/lib/media/videoLifecycle';
 import { workspaceFetch as fetch } from '@/lib/workspaces/client';
@@ -2743,6 +2744,7 @@ export function GalleryVideoCarousel({
               : null;
             const isTikTokSlot = tiktokModeRef.current;
             const isFlowSlot = flowMode && slot.instanceId.startsWith('flow-');
+            const SlotVideoElement = isFlowSlot ? FlowVideo : VideoElement;
             const shouldContainMedia = isTikTokSlot || (isFlowSlot && slot.flowOrientation === 'portrait');
             const isTikTokCurrentSlot = !isTikTokSlot || slot.feedIndex === currentTikTokFeedIndex;
             const shouldRenderVideo = isFlowSlot || !isTikTokSlot || isTikTokCurrentSlot;
@@ -2775,10 +2777,10 @@ export function GalleryVideoCarousel({
               {slot.entry.kind === 'video' ? (
                 <>
                   {shouldRenderVideo && !usePersistentTikTok ? (
-                    <VideoElement
+                    <SlotVideoElement
                       key={isTikTokSlot ? `${slot.instanceId}:${tiktokVideoRetryVersions[slot.instanceId] || 0}` : slot.instanceId}
-                      {...(manageVideoLifecycle
-                        ? { mobileSound: true, modelId: slot.entry.asset.modelId, onElement: (node: HTMLVideoElement | null) => {
+                      {...(manageVideoLifecycle || isFlowSlot
+                        ? { mobileSound: manageVideoLifecycle, modelId: slot.entry.asset.modelId, onElement: (node: HTMLVideoElement | null) => {
                           if (node) {
                             videoRefs.current[slot.instanceId] = node;
                           } else {
